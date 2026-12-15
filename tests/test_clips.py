@@ -209,6 +209,7 @@ def test_swapping_an_instruction_moves_the_posterior_by_the_mixture_change():
     assert abs(found["delta_log_bf"] + math.log(3)) < 1e-12
 
 
+@pytest.mark.skipif(not CLIPS.exists(), reason="external/CLIPS.jl is not cloned")
 def test_true_goal_index_reads_the_label_when_two_goals_tie():
     from robust_likelihood.clips.robustness import true_goal_index
 
@@ -272,6 +273,7 @@ def test_predictions_need_complete_replays_and_read_the_rules():
     assert partial["C1"] is None and partial["C2"] is None and partial["C3"] is None
 
 
+@pytest.mark.skipif(not CLIPS.exists(), reason="external/CLIPS.jl is not cloned")
 def test_noplanner_grid_matches_the_pddl_problem_and_follows_the_plan():
     from robust_likelihood.clips.noplanner import MDKG, apply, check_against_pddl, observed_actions, parse_ascii, render
 
@@ -295,6 +297,7 @@ def test_noplanner_grid_matches_the_pddl_problem_and_follows_the_plan():
     assert grid.agents["human"] == (3, 5)
 
 
+@pytest.mark.skipif(not CLIPS.exists(), reason="external/CLIPS.jl is not cloned")
 def test_noplanner_build_writes_four_goal_prompts_per_instruction(tmp_path):
     from robust_likelihood.clips.noplanner import LEGEND, build, posterior
     from robust_likelihood.storage import read_jsonl
@@ -311,6 +314,7 @@ def test_noplanner_build_writes_four_goal_prompts_per_instruction(tmp_path):
     assert posterior([0.0, 0.0, math.log(2), float("-inf")]) == pytest.approx([0.25, 0.25, 0.5, 0.0])
 
 
+@pytest.mark.skipif(not CLIPS.exists(), reason="external/CLIPS.jl is not cloned")
 def test_score_noplanner_on_a_tiny_model(tmp_path):
     torch = pytest.importorskip("torch")
     transformers = pytest.importorskip("transformers")
@@ -333,6 +337,7 @@ def test_score_noplanner_on_a_tiny_model(tmp_path):
     assert len(rows) == 3 and all(len(row["scores"]) == 4 for row in rows)
 
 
+@pytest.mark.skipif(not CLIPS.exists(), reason="external/CLIPS.jl is not cloned")
 def test_run_noplanner_reads_the_true_goal_posterior(tmp_path):
     import shutil
 
