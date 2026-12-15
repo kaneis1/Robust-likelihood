@@ -25,6 +25,8 @@
 #           scores of data/clips/derived/batches.jsonl (python -m robust_likelihood.clips perturb first).
 #   clips-noplanner  Phase 6: sim_job.sh clips-noplanner <model,...>, per model in turn the map prompts
 #           of data/clips/derived/noplanner/ (python -m robust_likelihood.clips noplanner-build first).
+#   multiwoz  docs/week_dec15_plan.md: sim_job.sh multiwoz <command> [arguments], one command of
+#           python -m robust_likelihood.multiwoz (aug-para --model qwen25_inst; student-predict --runs ...).
 #
 # On the login node first, every model at its pinned revision (configs/simulator.json), with
 # huggingface_hub; the jobs run with HF_HUB_OFFLINE=1 and never pip install.
@@ -64,7 +66,7 @@
 
 set -euo pipefail
 
-STAGE="${1:-${STAGE:?pass the stage: check, score, pilot, noise, week, student, clips, clips-perturbed or clips-noplanner}}"
+STAGE="${1:-${STAGE:?pass the stage: check, score, pilot, noise, week, student, clips, clips-perturbed, clips-noplanner or multiwoz}}"
 cd "${SLURM_SUBMIT_DIR:-${PBS_O_WORKDIR:-${LS_SUBCWD:-$(pwd)}}}"
 
 # module load <CUDA_MODULE>
@@ -148,6 +150,9 @@ elif [ "$STAGE" = "clips-noplanner" ]; then
     for MODEL in ${MODELS//,/ }; do
         python -m robust_likelihood.clips score-noplanner --model "$MODEL"
     done
+elif [ "$STAGE" = "multiwoz" ]; then
+    shift
+    python -m robust_likelihood.multiwoz "$@"
 else
     echo "unknown stage $STAGE" >&2
     exit 2
