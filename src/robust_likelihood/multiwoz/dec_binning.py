@@ -265,7 +265,7 @@ def sweep(t_of: dict, mean: float, spread: float, metas: dict, items: list[str],
     for width in widths:
         found = scheme(width)
         block = {"edges": found["edges"], "centres": found["centres"], "fixed": evaluate(found, True)}
-        if width <= 1.0:
+        if width <= 1.0 and offsets:
             draws = offsets_for(width, offsets, seed)
             runs = [evaluate(scheme(width, offset), False) for offset in draws]
             block["offsets"] = {"values": draws, "summary": summarize_offsets(runs, kinds)}

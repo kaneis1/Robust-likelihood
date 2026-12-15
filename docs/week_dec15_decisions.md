@@ -63,3 +63,50 @@ analysis can be audited.
   each replicate reweights the pairs by their item's draw count.
 - **Figure 2's "main tag"**: the pair's tag with the largest enrichment ratio above 1 among R-mlp's
   top 50.
+
+## Part B interpretations (fixed before any result)
+
+### B1
+
+- **Matched samples: 29,619, not 29,632** (Appendix A). Thirteen of the 64 × 463 Phase 2 samples were
+  truncated and never scored (S and S_broad are null), so they were never in the cent pool either.
+  `reference_stats` on the other 29,619 reproduces broad's H = −9.259354316694152,
+  σ = 5.914099575933471 and clip [−2.528, 2.072] exactly. refscore scores the same 29,619. Reported at
+  STOP 1, not changed.
+- **Co-batching.** Each uperturb unit and each urewrite `para1` / `para2` rewrite is one batch: the
+  original turn and the unit's text under `chat` and under `help` (4 sequences). The samples and the 235
+  human turns are scored in the usual length-sorted batches, as Phase 2 scored them.
+- **The negation units' reference scores come from `negscore`, not `refscore`.** Each negation unit is
+  one batch holding its (variant × hypothesis) rows and its (variant × reference) rows for `broad`,
+  `chat` and `help`. The teacher's T on a negation pair is then co-batched with the reference it is
+  centered by.
+- **Which reference score a cell uses.** The original turn uses the human turn's reference score;
+  para1 and para2 use their group's rewrite score; uperturb units use their group's score, and their
+  co-batched originals (`orig:<kind>`) use the group's `S_orig`. Hypothesis rewording keeps the original
+  turn, so it keeps the human turn's reference score. `broad` keeps its existing sources (Phase 2,
+  urewrite's broad row, uperturb's co-batched broad row).
+- **`none`.** s = S. H, σ and the clip come from the same pool (the 463 texts, uniform weights, pooled
+  0.5% / 99.5% quantiles with each text weighted equally).
+- **Formats.** qwen3_base and qwen3_06_base score format F, osim_mid format S, as in their Phase 2 and
+  week-of-24-Nov runs. Only qwen3_base's reference rows are used. The other two models score them too,
+  because the plan is per unit, and those rows are ignored.
+
+### B2
+
+- **B's named values** are the gold goal's value when the goal constrains the slot, else the first value
+  the turn names (`turn0_values`). Two items (SNG0664, SNG0725) name a price the goal does not
+  constrain; neither has an omitted slot, so no unit changes.
+- **Units of the rates.** Each (item, slot) has two negate templates, so "negation respected",
+  "mention bias", the median Δ_neg and "B+X ranks last" are over 544 (unit, template) pairs. Each is
+  also reported per template and per slot. Affirmation is over the 272 units. The item bootstrap
+  resamples items: 2,000 replicates, seed 20261215.
+- **Ties.** Δ = 0 counts as neither respected nor mention bias, and the share is reported
+  (`negation_tied`). It occurs only for binned scorers.
+- **"B+X ranks last"** is strict: score(B+X) < score(B+Y) for every Y. The set is {B+slot=v}; B itself
+  is not in it.
+- **Scores.** Raw scorers use −S. The teacher uses −(H_r + σ_r T_r) continuous, or −(H_r + σ_r c_b) at
+  w = 1. A student uses its primary form: an R run its continuous T̂, a C run the expected level over
+  bins. A reference does not depend on h, so the teacher's continuous gaps equal the raw qwen3_base gaps
+  under every reference.
+- **P-B5's teacher** is the continuous teacher under `broad` (equal to raw qwen3_base, as above).
+  Each student is compared with it, not with the binned teacher.

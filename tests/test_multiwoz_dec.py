@@ -64,6 +64,80 @@ def test_outlier_tags_read_negations_typos_and_other_domains():
         "G", "minus", "broad", "contra", "tie"]
 
 
+def test_negation_units_follow_the_frozen_rules():
+    from robust_likelihood.multiwoz.dec_negation import UNITS_FILE, build_units, extend, scoring_rows
+    from robust_likelihood.storage import read_jsonl
+    from test_multiwoz_sim_score import DERIVED
+
+    assert extend("I want food", "Not in the north, though.") == "I want food. Not in the north, though."
+    assert extend("Any ideas? ", "Nothing cheap, please.") == "Any ideas? Nothing cheap, please."
+    units = read_jsonl(DERIVED / UNITS_FILE)
+    assert len(units) == 272 and len(scoring_rows(units)) == 6584
+    assert {slot: sum(unit["slot"] == slot for unit in units) for slot in ("area", "food", "pricerange")} == {
+        "area": 97, "food": 91, "pricerange": 84}
+    pools = {"food": ["a", "b", "c", "d", "e", "f", "g", "h", "i"], "area": ["centre", "east", "north", "south", "west"],
+             "pricerange": ["cheap", "expensive", "moderate"]}
+    item = {"item_id": "X1", "utterance": "Find me something in the east", "goal": {"area": "east", "food": "c"},
+            "slot_status": {"area": "named", "food": "omitted", "pricerange": "omitted"}, "turn0_values": {}}
+    built = build_units([item], pools)
+    food = next(unit for unit in built if unit["slot"] == "food")
+    keys = [hypothesis["key"] for hypothesis in food["hypotheses"]]
+    assert food["value"] != "c" and keys[:2] == ["B", "X"] and len(keys) == 8 and "Y:c" in keys
+    assert food["variants"]["neg1"] == f"Find me something in the east. I don't want {food['value']} food."
+    price = next(unit for unit in built if unit["slot"] == "pricerange")
+    assert len(price["hypotheses"]) == 4 and price["gold"] is None
+    assert built == build_units([item], pools)  # seeded
+
+
+def test_refscore_and_negscore_on_a_tiny_model(tmp_path, monkeypatch):
+    torch = pytest.importorskip("torch")
+    transformers = pytest.importorskip("transformers")
+    import json
+    from pathlib import Path
+
+    from robust_likelihood.multiwoz import sim_score as module
+    from robust_likelihood.multiwoz.dec_negation import UNITS_FILE
+    from robust_likelihood.multiwoz.wk_units import load_units
+    from robust_likelihood.storage import read_jsonl, repo_root, write_jsonl
+    from test_multiwoz_sim_score import DERIVED, TinyTokenizer
+
+    config = module.load_sim_config(repo_root())
+    config["week_dec15"]["refscore_models"] = ["osim_mid"]
+    monkeypatch.setattr(module, "load_sim_config", lambda root: config)
+    torch.manual_seed(0)
+    model = transformers.GPT2LMHeadModel(transformers.GPT2Config(
+        vocab_size=48, n_positions=1024, n_embd=16, n_layer=1, n_head=2)).eval()
+    item = "SNG01165"
+    probe = [row for row in read_jsonl(DERIVED / "probe.jsonl") if row["set"] == "clean" and row["item_id"] == item]
+    texts = sorted({row["text"] for row in probe})
+    phase2 = tmp_path / "phase2"
+    write_jsonl(phase2 / "lm_samples.jsonl", [{"text": text, "sample": index, "S": None if index == 2 else 3.0,
+                                               "reply": f"cheap {index}"} for text in texts for index in range(3)])
+    summary = module.sim_score(repo_root(), "osim_mid", "S", parts=["refscore", "negscore"], items={item},
+                               results_root=tmp_path, tokenizer=TinyTokenizer(), model=model, device="cpu",
+                               samples_dir=phase2)
+    run = Path(summary["run_dir"])
+    manifest = json.loads((run / "manifest.json").read_text(encoding="utf-8"))
+    assert run.name.split("-", 1)[1].startswith("simdec-osim_mid-S") and manifest["kind"] == "sim-dec"
+    rows = read_jsonl(run / "refscore.jsonl")
+    samples =[row for row in rows if row["source"] == "sample"]
+    human = {row["ref"]: row["S"] for row in rows if row["source"] == "human"}
+    groups = [row for row in rows if row["source"] in ("uperturb", "urewrite")]
+    assert len(samples) == 2 * 2 * len(texts) and set(human) == {"chat", "help"}
+    units = load_units(DERIVED, {item})
+    assert len([row for row in groups if row["source"] == "uperturb"]) == 2 * len(units)
+    assert {row["kind"] for row in groups if row["source"] == "urewrite"} <= {"para1", "para2"}
+    for row in groups:  # fp32 on CPU: the co-batched original matches the human part closely
+        assert row["batch"] == 4 and row["S_orig"] == pytest.approx(human[row["ref"]], abs=1e-3)
+    assert manifest["planned"]["refscore"] == len(samples) + len(human) + 2 * len(groups)
+    neg = read_jsonl(run / "negscore.jsonl")
+    mine = [unit for unit in read_jsonl(DERIVED / UNITS_FILE) if unit["item_id"] == item]
+    assert len(neg) == manifest["planned"]["negscore"] == sum(4 * (len(unit["hypotheses"]) + 3) for unit in mine)
+    assert {row["hyp"] for row in neg} >= {"B", "X", "ref:broad", "ref:chat", "ref:help"}
+    with pytest.raises(ValueError):
+        module.sim_score(repo_root(), "osim_mid", "S", parts=["refscore"])  # no samples_dir
+
+
 def test_enrichment_ratio_compares_the_top_share_with_the_overall_share():
     from robust_likelihood.multiwoz.claim1 import ItemBoot
     from robust_likelihood.multiwoz.dec_outliers import enrichment, jaccard

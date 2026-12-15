@@ -26,6 +26,18 @@ Two parts of docs/week_nov24_plan.md run only when named:
             each text h (ended and not empty), under every other text h2 of the item. The samples are
             read from the model's Phase 2 run (samples_dir). xscore.jsonl.
 
+Two parts of docs/week_dec15_plan.md (Part B) run only when named, in runs of kind sim-dec
+(folders <UTC>-simdec-<model>-<format>):
+
+- refscore: S(x | ref) for the reference texts of configs/simulator.json week_dec15.references other
+            than broad (chat and help): every uncut Phase 2 sample of the clean texts (samples_dir), the
+            235 human first turns, and, one batch per unit as uperturb, the original turn and the unit's
+            text of every uperturb unit and every urewrite rewrite of week_dec15.refscore_kinds.
+            refscore.jsonl.
+- negscore: the negation units (derived/neg_units.jsonl, dec_negation.py), one batch per unit: its four
+            variants under each of its hypotheses and under every reference text (broad, chat, help).
+            negscore.jsonl.
+
 Before any of it the run checks the format's chat template, that sampling is exact, and the token
 boundary of every pair it will score; boundary failures are logged, and more than 1% stop the run.
 torch and transformers are imported only inside sim_score.
@@ -56,6 +68,7 @@ from robust_likelihood.storage import read_jsonl, write_json, write_jsonl
 
 PARTS = ("samples", "human", "urewrite", "hrewrite", "hsample")
 EXTRA_PARTS = ("uperturb", "xscore")
+DEC_PARTS = ("refscore", "negscore")
 FLAG_NAMES = ("empty", "truncated", "assistant_opening", "restaurant_voice", "think_block")
 
 
@@ -105,6 +118,40 @@ def xscore_plan(probe: list[dict], samples: list[dict], count: int) -> list[dict
                     if first != second})
     return [{"text_from": first, "sample": row["sample"], "text": second, "utterance": row["reply"]}
             for first, second in pairs for row in sorted(usable.get(first, []), key=lambda found: found["sample"])]
+
+
+def refscore_plan(probe: list[dict], samples: list[dict], units: list[dict], urewrite: list[dict],
+                  kinds: list[str]) -> dict:
+    """The utterances refscore scores under each reference text: samples, human turns, and the co-batched
+    (original, unit) groups of the uperturb units and of the urewrite rewrites of the given kinds."""
+    clean = [row for row in probe if row["set"] == "clean"]
+    texts = {row["text"] for row in clean}
+    turns = sorted({(row["item_id"], row["utterance"]) for row in clean})
+    found_samples = [{"text": row["text"], "sample": row["sample"], "utterance": row["reply"]} for row in samples
+                     if row["text"] in texts and row.get("S") is not None]
+    groups = [{"source": "uperturb", "unit_id": unit["unit_id"], "item_id": unit["item_id"], "kind": unit["kind"],
+               "original": unit["original"], "rewrite": unit["rewrite"]} for unit in units]
+    first_turn = dict(turns)
+    rewrites = sorted({(row["item_id"], row["kind"], row["utterance"]) for row in urewrite if row["kind"] in kinds})
+    groups += [{"source": "urewrite", "unit_id": f"u:{item}:{kind}", "item_id": item, "kind": kind,
+                "original": first_turn[item], "rewrite": utterance} for item, kind, utterance in rewrites
+               if item in first_turn]
+    return {"samples": found_samples, "human": [{"item_id": item, "utterance": utterance} for item, utterance in turns],
+            "groups": groups}
+
+
+def negscore_plan(units: list[dict], references: dict[str, str]) -> list[dict]:
+    """One batch per negation unit: every (variant, hypothesis) and every (variant, reference text)."""
+    from robust_likelihood.multiwoz.dec_negation import VARIANTS
+
+    groups = []
+    for unit in units:
+        rows = [{"variant": variant, "hyp": hypothesis["key"], "text": hypothesis["text"],
+                 "utterance": unit["variants"][variant]} for variant in VARIANTS for hypothesis in unit["hypotheses"]]
+        rows += [{"variant": variant, "hyp": f"ref:{name}", "text": text, "utterance": unit["variants"][variant]}
+                 for variant in VARIANTS for name, text in sorted(references.items())]
+        groups.append({"unit": unit, "rows": rows})
+    return groups
 
 
 def default_parts(key: str, config: dict) -> list[str]:
@@ -199,9 +246,18 @@ def sim_score(
     if fmt not in spec["formats"] or fmt == "P0":
         raise ValueError(f"{key} has no Phase 2 format {fmt} (P0 is the Phase 8 run itself)")
     parts = list(parts) if parts else default_parts(key, config)
-    unknown = set(parts) - set(PARTS) - set(EXTRA_PARTS)
+    unknown = set(parts) - set(PARTS) - set(EXTRA_PARTS) - set(DEC_PARTS)
     if unknown:
         raise ValueError(f"unknown parts {sorted(unknown)}")
+    dec = config.get("week_dec15", {})
+    if "refscore" in parts and key not in dec.get("refscore_models", []):
+        raise ValueError(f"the plan runs refscore only for {dec.get('refscore_models')}")
+    if "negscore" in parts and key not in dec.get("negscore_models", []):
+        raise ValueError(f"the plan runs negscore only for {dec.get('negscore_models')}")
+    if "refscore" in parts and samples_dir is None:
+        raise ValueError("refscore needs samples_dir, the model's Phase 2 run")
+    references = dict(dec.get("references", {}))
+    ref_texts = {name: text for name, text in references.items() if name != "broad"}  # broad is Phase 2's own
     week = config.get("week_nov24", {})
     allowed = list(config["phase2"]["hsample_models"]) + list(week.get("hsample_models", []))
     if "hsample" in parts and key not in allowed:
@@ -226,6 +282,17 @@ def sim_score(
         xprobe = [row for row in probe if items is None or row["item_id"] in items]
         plan["xscore"] = xscore_plan(xprobe, read_jsonl(samples_dir / "lm_samples.jsonl"),
                                      int(week.get("xscore_samples", 32)))
+    if "refscore" in parts:
+        from robust_likelihood.multiwoz.wk_units import load_units
+
+        rprobe = [row for row in probe if items is None or row["item_id"] in items]
+        plan["refscore"] = refscore_plan(rprobe, read_jsonl(samples_dir / "lm_samples.jsonl"), load_units(derived, items),
+                                         plan["urewrite"], list(dec.get("refscore_kinds", [])))
+    if "negscore" in parts:
+        from robust_likelihood.multiwoz.dec_negation import UNITS_FILE
+
+        plan["negscore"] = negscore_plan([unit for unit in read_jsonl(derived / UNITS_FILE)
+                                          if items is None or unit["item_id"] in items], references)
     settings, seed = config["sampling"], int(config["seed"])
     count = int(samples or config["samples_per_text"])
     edges = tuple(float(edge) for edge in load_config(root)["lm"]["bin_edges"])
@@ -245,6 +312,13 @@ def sim_score(
     if "uperturb" in parts:
         scored_pairs += [(row["text"], utterance) for group in plan["uperturb"] for row in group["rows"]
                          for utterance in (group["unit"]["original"], group["unit"]["rewrite"])]
+    if "refscore" in parts:
+        block = plan["refscore"]
+        scored_pairs += [(text, row["utterance"]) for text in ref_texts.values() for row in block["samples"] + block["human"]]
+        scored_pairs += [(text, utterance) for group in block["groups"] for text in ref_texts.values()
+                         for utterance in (group["original"], group["rewrite"])]
+    if "negscore" in parts:
+        scored_pairs += [(row["text"], row["utterance"]) for group in plan["negscore"] for row in group["rows"]]
     failed = boundary_failures(sim_format, scored_pairs)
     rate = len(failed) / len(scored_pairs) if scored_pairs else 0.0
     checks = {"template_check": sim_format.template_check(), "boundary_pairs": len(scored_pairs),
@@ -253,11 +327,24 @@ def sim_score(
     # finds each model's Phase 2 run as its newest sim-score run.
     week_run = (bool(set(parts) & set(EXTRA_PARTS)) or key in week.get("baseline_models", [])
                 or ("hsample" in parts and key not in config["phase2"]["hsample_models"]))
+    # The week-of-15-Dec parts get a kind of their own, so neither discover nor discover_week picks them up.
+    dec_run = bool(set(parts) & set(DEC_PARTS))
+    tag = "simdec" if dec_run else ("simwk" if week_run else "sim")
     run_dir = (results_root or root / RESULTS_DIR) / (
-        f"{started.strftime('%Y%m%dT%H%M%SZ')}-{'simwk' if week_run else 'sim'}-{key}-{fmt}"
-        + (f"-{label}" if label else ""))
+        f"{started.strftime('%Y%m%dT%H%M%SZ')}-{tag}-{key}-{fmt}" + (f"-{label}" if label else ""))
+
+    def planned(part: str) -> int:
+        if part == "uperturb":
+            return sum(len(group["rows"]) for group in plan[part])
+        if part == "refscore":
+            block = plan[part]
+            return len(ref_texts) * (len(block["samples"]) + len(block["human"]) + 2 * len(block["groups"]))
+        if part == "negscore":
+            return sum(len(group["rows"]) for group in plan[part])
+        return len(plan[part])
+
     manifest = {
-        "kind": "sim-week" if week_run else "sim-score",
+        "kind": "sim-dec" if dec_run else ("sim-week" if week_run else "sim-score"),
         "quantity": "Surprisal S in nats of a simulator model. Not Jev scores.",
         "model_key": key, "format": fmt, "primary": fmt == spec.get("primary"), "model": spec["id"],
         "revision": spec["revision"], "license": spec.get("license"), "dtype": dtype, "git": git_state(root),
@@ -265,8 +352,7 @@ def sim_score(
         "prefix_example": sim_format.prefix_text(centering_text), "centering_text": centering_text,
         "end_token": spec.get("end_token"), "end_text": spec.get("end_text"), "parts": parts,
         "include_fail": include_fail, "items": None if items is None else sorted(items),
-        "planned": {part: (sum(len(group["rows"]) for group in plan[part]) if part == "uperturb" else len(plan[part]))
-                    for part in parts},
+        "planned": {part: planned(part) for part in parts},
         "uperturb_units": len(plan["uperturb"]) if "uperturb" in parts else None,
         "samples_dir": None if samples_dir is None else samples_dir.as_posix(),
         "samples_per_text": count, "seed": seed,
@@ -274,6 +360,10 @@ def sim_score(
         "bin_edges": list(edges), "checks": checks, "started_at": started.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "stage_seconds": {},
     }
+    if dec_run:
+        manifest.update({"references": references,
+                         "refscore_groups": len(plan["refscore"]["groups"]) if "refscore" in parts else None,
+                         "negscore_units": len(plan["negscore"]) if "negscore" in parts else None})
     write_json(run_dir / "manifest.json", manifest)
     if failed:
         write_jsonl(run_dir / "boundary_failures.jsonl", [{"text": text, "utterance": utterance}
@@ -375,6 +465,42 @@ def sim_score(
         write_jsonl(run_dir / "xscore.jsonl", [{"text_from": row["text_from"], "sample": row["sample"],
                                                 "text": row["text"], "S": value} for row, value in zip(rows, values)])
         finish("xscore", stage)
+    if "refscore" in parts:
+        stage = time.monotonic()
+        block, names, rows = plan["refscore"], sorted(ref_texts), []
+        for name in names:
+            prefix = sim_format.prefix_ids(ref_texts[name])
+            for source in ("samples", "human"):
+                found = block[source]
+                values = surprisals(model, [sim_format.scored(ref_texts[name], row["utterance"], prefix) for row in found],
+                                    batch_size, pad)
+                for row, value in zip(found, values):
+                    where = ({"source": "sample", "text": row["text"], "sample": row["sample"]} if source == "samples"
+                             else {"source": "human", "item_id": row["item_id"]})
+                    rows.append({**where, "ref": name, "S": value})
+        for group in block["groups"]:
+            sequences = [sim_format.scored(ref_texts[name], utterance) for utterance in (group["original"], group["rewrite"])
+                         for name in names]
+            values = surprisals(model, sequences, len(sequences), pad)  # one batch: the unit and its original
+            for index, name in enumerate(names):
+                rows.append({"source": group["source"], "unit_id": group["unit_id"], "item_id": group["item_id"],
+                             "kind": group["kind"], "ref": name, "S_orig": values[index], "S": values[len(names) + index],
+                             "batch": len(sequences)})
+        write_jsonl(run_dir / "refscore.jsonl", rows)
+        finish("refscore", stage)
+    if "negscore" in parts:
+        stage = time.monotonic()
+        rows = []
+        for group in plan["negscore"]:
+            unit = group["unit"]
+            sequences = [sim_format.scored(row["text"], row["utterance"]) for row in group["rows"]]
+            values = surprisals(model, sequences, len(sequences), pad)  # one batch per unit
+            for row, value, (tokens, first) in zip(group["rows"], values, sequences):
+                rows.append({"unit_id": unit["unit_id"], "item_id": unit["item_id"], "slot": unit["slot"],
+                             "variant": row["variant"], "hyp": row["hyp"], "S": value, "tokens": len(tokens) - first,
+                             "batch": len(sequences)})
+        write_jsonl(run_dir / "negscore.jsonl", rows)
+        finish("negscore", stage)
     if "hsample" in parts:
         stage = time.monotonic()
         rows, statistics = [], []

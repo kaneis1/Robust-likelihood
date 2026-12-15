@@ -199,7 +199,8 @@ def main(argv: list[str] | None = None) -> int:
     score_parser.add_argument("--format", required=True, dest="fmt", help="S, B, N, or F")
     score_parser.add_argument("--parts", default=None,
                               help="comma-separated of samples,human,urewrite,hrewrite,hsample, or the week-of-24-Nov "
-                                   "parts uperturb,xscore (default: all the Phase 2 plan runs for the model)")
+                                   "parts uperturb,xscore, or the week-of-15-Dec parts refscore,negscore "
+                                   "(default: all the Phase 2 plan runs for the model)")
     score_parser.add_argument("--samples-dir", default=None, help="xscore: the model's Phase 2 run (its samples)")
     score_parser.add_argument("--first-items", type=int, default=None,
                               help="smoke run: only the first N clean items (sorted ids)")
@@ -239,6 +240,13 @@ def main(argv: list[str] | None = None) -> int:
     outliers_parser.add_argument("--phase2", nargs="*", default=None,
                                  help="sim-score run folders (default: every folder of results/multiwoz)")
     outliers_parser.add_argument("--out", default=dec_out)
+    neg_parser = sub.add_parser("neg-build", help="week of 15 Dec B2: the negation units (raw corpus for the food pool)")
+    neg_parser.add_argument("--raw", default=str(RAW_DIR))
+    refs_parser = sub.add_parser("dec-refs", help="week of 15 Dec B3: the references compared, and the negation set")
+    refs_parser.add_argument("--runs", nargs="*", default=None,
+                             help="sim-score, sim-week and sim-dec run folders (default: every folder of results/multiwoz)")
+    refs_parser.add_argument("--students", nargs="*", default=[], help="student run folders (negation predictions)")
+    refs_parser.add_argument("--out", default=dec_out)
     wk_report_parser = sub.add_parser("wk-report", help="week of 24 Nov: summary.md and figures")
     wk_report_parser.add_argument("--out", default="docs/week_nov24_results")
     wk_report_parser.add_argument("--no-figures", action="store_true")
@@ -573,6 +581,18 @@ def _dispatch(args) -> int:
         runs = [Path(path) for path in args.phase2] if args.phase2 else _result_runs(root)
         print(json.dumps(run_dec_outliers_cli(root, students=[Path(path) for path in args.runs], runs=runs,
                                               out=root / args.out), indent=2, ensure_ascii=False))
+        return 0
+    if args.command == "neg-build":
+        from robust_likelihood.multiwoz.dec_negation import run_neg_build
+
+        print(json.dumps(run_neg_build(root, raw=root / args.raw), indent=2))
+        return 0
+    if args.command == "dec-refs":
+        from robust_likelihood.multiwoz.dec_refs import run_dec_refs
+
+        runs = [Path(path) for path in args.runs] if args.runs else _result_runs(root)
+        print(json.dumps(run_dec_refs(root, runs=runs, students=[Path(path) for path in args.students],
+                                      out=root / args.out), indent=2, ensure_ascii=False))
         return 0
     if args.command == "wk-report":
         from robust_likelihood.multiwoz.wk_report import run_wk_report
