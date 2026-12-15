@@ -103,8 +103,12 @@ def batches(sequences: list[list[int]], order: list[int], size: int, pad: int, d
 
 
 def train_student(student, train: list[dict], val: list[dict], spec: dict, settings: dict, pad: int, device,
-                  log=print) -> dict:
-    """Train in place; returns the curve and keeps the best validation state in the student."""
+                  log=print, augment=None, val_aug: list[dict] | None = None) -> dict:
+    """Train in place; returns the curve and keeps the best validation state in the student.
+
+    augment(row, rng) gives the ids a drawn pair trains on (week of 15 Dec Part C; its rng is
+    random.Random(f"{seed}:aug"), apart from the shuffle). val_aug adds val_loss_aug to the curve; the
+    best state is still chosen on val. Without them training is as before."""
     import torch
 
     loss_kind = spec["loss"]
@@ -126,23 +130,35 @@ def train_student(student, train: list[dict], val: list[dict], spec: dict, setti
         wanted = torch.tensor([row["bin"] for row in rows], dtype=torch.long, device=output.device)
         return torch.nn.functional.cross_entropy(output, wanted, reduction="sum")
 
-    def validate() -> float:
+    def validate(rows: list[dict] | None = None) -> float:
+        rows = val if rows is None else rows
         student.eval()
         total_loss = 0.0
         with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16, enabled=autocast):
-            for chunk, ids, mask in batches([row["ids"] for row in val], list(range(len(val))), 128, pad, device):
-                total_loss += loss_of(student(ids, mask), [val[index] for index in chunk]).item()
+            for chunk, ids, mask in batches([row["ids"] for row in rows], list(range(len(rows))), 128, pad, device):
+                total_loss += loss_of(student(ids, mask), [rows[index] for index in chunk]).item()
         student.train()
-        return total_loss / max(1, len(val))
+        return total_loss / max(1, len(rows))
+
+    def drawn(order: list[int]):
+        if augment is None:
+            yield from batches([row["ids"] for row in train], order, settings["batch_size"], pad, device)
+            return
+        for start in range(0, len(order), settings["batch_size"]):
+            chunk = order[start:start + settings["batch_size"]]
+            sequences = [augment(train[index], aug_rng) for index in chunk]
+            _, ids, mask = next(batches(sequences, list(range(len(chunk))), len(chunk), pad, device))
+            yield chunk, ids, mask
 
     rng = random.Random(settings["seed"])
+    aug_rng = random.Random(f"{settings['seed']}:aug")
     curve, best, best_state, step = [], math.inf, None, 0
     clock = time.monotonic()
     student.train()
     for epoch in range(settings["epochs"]):
         order = list(range(len(train)))
         rng.shuffle(order)
-        for chunk, ids, mask in batches([row["ids"] for row in train], order, settings["batch_size"], pad, device):
+        for chunk, ids, mask in drawn(order):
             with torch.autocast("cuda", dtype=torch.bfloat16, enabled=autocast):
                 loss = loss_of(student(ids, mask), [train[index] for index in chunk]) / len(chunk)
             optimizer.zero_grad(set_to_none=True)
@@ -154,6 +170,8 @@ def train_student(student, train: list[dict], val: list[dict], spec: dict, setti
                 value = validate()
                 curve.append({"step": step, "epoch": epoch, "train_loss": loss.item(), "val_loss": value,
                               "seconds": round(time.monotonic() - clock, 1)})
+                if val_aug:
+                    curve[-1]["val_loss_aug"] = validate(val_aug)
                 log(json.dumps(curve[-1]))
                 if value < best:
                     best = value
@@ -228,18 +246,41 @@ def student_train(
     settings: dict | None = None,
     limit: int | None = None,
     now: datetime | None = None,
+    ref: str = "broad",
+    aug: str = "off",
+    seed: int | None = None,
+    refscore: Path | None = None,
 ) -> dict:
     """One student run. backbone and tokenizer may be passed in (tests); limit keeps the first N
-    training pairs (smoke runs)."""
+    training pairs (smoke runs).
+
+    Week of 15 Dec Part C (dec_student): ref is the teacher's reference (none, broad, chat; chat needs
+    qwen3_base's refscore run), aug = on augments the training pairs, seed replaces the training seed
+    (initialization, shuffle, augmentation draws; the split stays wk_student_data.SEED's). The defaults
+    are last week's run. Every run also predicts the B2 negation set (predictions_neg.jsonl)."""
     import torch
     import transformers
 
+    from robust_likelihood.multiwoz.dec_student import (
+        Augmenter,
+        augmented_validation,
+        make_augment,
+        negation_rows,
+        pair_variants,
+        ref_human_targets,
+        ref_scheme,
+        write_negation_predictions,
+    )
     from robust_likelihood.multiwoz.semantic import Extractor, load_vocab
     from robust_likelihood.multiwoz.sim import load_sim_config
-    from robust_likelihood.multiwoz.wk_student_data import build_pairs, held_out_foods, human_targets, teacher
+    from robust_likelihood.multiwoz.wk_student_data import build_pairs, held_out_foods
 
+    if aug not in ("off", "on"):
+        raise ValueError(f"aug is off or on, not {aug}")
     spec = RUNS[run]
     settings = dict(SETTINGS, **(settings or {}))
+    if seed is not None:
+        settings["seed"] = int(seed)
     derived = derived or root / DERIVED_DIR
     week = load_sim_config(root)["week_nov24"]
     started = now or datetime.now(timezone.utc)
@@ -248,12 +289,15 @@ def student_train(
     torch.manual_seed(settings["seed"])
     items = [item for item in read_jsonl(derived / "items.jsonl") if item["set"] == "clean"]
     foods = held_out_foods(items)
-    scheme, inputs = teacher(root, phase2, scheme_choice, derived)
+    scheme, inputs, sample_ref, human_ref = ref_scheme(root, phase2, scheme_choice, ref, refscore, derived)
     pairs, counts = build_pairs(read_jsonl(phase2 / "lm_samples.jsonl"), read_jsonl(xscore_dir / "xscore.jsonl"),
-                                set(inputs.pool), set(foods), Extractor(load_vocab(derived)), scheme)
-    targets = human_targets(inputs, scheme)
+                                set(inputs.pool), set(foods), Extractor(load_vocab(derived)), scheme, ref_of=sample_ref)
+    targets = ref_human_targets(inputs, scheme, human_ref)
+    custom = ref != "broad" or aug != "off" or seed is not None
+    label = f"{ref}-aug{aug}-{settings['seed']}" if custom else None
     run_dir = (results_root or root / RESULTS_DIR) / (
-        f"{started.strftime('%Y%m%dT%H%M%SZ')}-student-{run}" + ("-smoke" if limit else ""))
+        f"{started.strftime('%Y%m%dT%H%M%SZ')}-student-{run}" + (f"-{label}" if label else "")
+        + ("-smoke" if limit else ""))
     if tokenizer is None:
         from transformers import AutoTokenizer
 
@@ -274,6 +318,25 @@ def student_train(
     if limit:
         train = train[:limit]
     val = [pair for pair in pairs if pair["split"] == "val"]
+    augment, val_aug, augmentation = None, None, {"aug": aug}
+    if custom:
+        augmenter = Augmenter(root, derived)
+        if not augmenter.paraphrases and not limit:
+            # aug = on trains on them; every run's val_loss_aug reads them, so the grid's runs compare.
+            raise ValueError("the week-of-15-Dec runs need the kept paraphrases (aug-para), "
+                             "data/multiwoz/derived/aug_para.jsonl")
+
+        def encode_pair(h: str, x: str) -> list[int]:
+            return encode(tokenizer, h, x, settings["max_tokens"])
+
+        variants = pair_variants(train + val, augmenter)
+        val_aug = augmented_validation(val, variants, encode_pair, settings["seed"])
+        if aug == "on":
+            augment = make_augment(variants, encode_pair, float(augmenter.config["probability"]))
+        augmentation.update({"probability": float(augmenter.config["probability"]) if aug == "on" else 0.0,
+                             "paraphrases": len(augmenter.paraphrases), "val_aug_pairs": len(val_aug),
+                             "train_pairs_with_variants": sum(1 for pair in train if variants.get(
+                                 f"{pair['text_from']}\x1f{pair['sample']}"))})
     manifest = {"kind": "student", "run": run, "spec": spec, "settings": settings, "git": git_state(root),
                 "backbone": week["student"], "scheme": scheme, "held_out_foods": foods, "data": counts,
                 "train_pairs": len(train), "val_pairs": len(val), "lora_layers": wrapped,
@@ -281,8 +344,11 @@ def student_train(
                 "device": str(picked), "versions": {"python": platform.python_version(), "torch": torch.__version__,
                                                     "transformers": transformers.__version__},
                 "started_at": started.strftime("%Y-%m-%dT%H:%M:%SZ")}
+    if custom:
+        manifest.update({"label": f"{run} {label}", "ref": ref, "augmentation": augmentation,
+                         "refscore": None if refscore is None else refscore.as_posix()})
     write_json(run_dir / "manifest.json", manifest)
-    result = train_student(student, train, val, spec, settings, pad, picked)
+    result = train_student(student, train, val, spec, settings, pad, picked, augment=augment, val_aug=val_aug)
     state = result.pop("state")
     if state is not None:
         torch.save(state, run_dir / "checkpoint.pt")
@@ -308,7 +374,8 @@ def student_train(
         record["output"] = value
         out.append(record)
     write_jsonl(run_dir / "predictions.jsonl", out)
-    manifest.update({"predicted": len(out), "pairs_per_second": speed,
+    negation = write_negation_predictions(run_dir, student, tokenizer, negation_rows(derived), settings, pad, picked)
+    manifest.update({"predicted": len(out), "predicted_negation": negation, "pairs_per_second": speed,
                      "finished_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                      "elapsed_seconds": round(time.monotonic() - clock, 1)})
     write_json(run_dir / "manifest.json", manifest)

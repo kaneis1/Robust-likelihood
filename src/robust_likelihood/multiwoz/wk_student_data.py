@@ -60,8 +60,11 @@ def sample_split(key: str, seed: int = SEED) -> str:
 
 
 def build_pairs(samples: list[dict], xscore: list[dict], pool: set[str], held_out: set[str], extractor,
-                scheme: dict, seed: int = SEED) -> tuple[list[dict], dict]:
-    """Every matched and cross pair with its teacher target and split (train, val, or held_out_food)."""
+                scheme: dict, seed: int = SEED, ref_of: dict | None = None) -> tuple[list[dict], dict]:
+    """Every matched and cross pair with its teacher target and split (train, val, or held_out_food).
+
+    ref_of, (text, sample) -> S(x | ref), replaces the sample's S_broad as the reference (week of 15 Dec
+    Part C); a sample without a reference score then leaves the data."""
     names_food: dict[str, bool] = {}
 
     def held(text: str) -> bool:
@@ -81,6 +84,9 @@ def build_pairs(samples: list[dict], xscore: list[dict], pool: set[str], held_ou
         if not row["reply"].strip():
             counts["empty"] += 1
             continue
+        if ref_of is not None and ref_of.get((row["text"], row["sample"])) is None:
+            counts["without_ref"] = counts.get("without_ref", 0) + 1
+            continue
         usable[(row["text"], row["sample"])] = row
     pairs = []
 
@@ -89,8 +95,9 @@ def build_pairs(samples: list[dict], xscore: list[dict], pool: set[str], held_ou
         key = f"{text_from}\x1f{sample}"
         food_out = held(text_from) or held(text) or held(row["reply"])
         split = "held_out_food" if food_out else sample_split(key, seed)
+        reference = row["S_broad"] if ref_of is None else ref_of[(text_from, sample)]
         pairs.append({"h": text, "x": row["reply"], "kind": kind, "text_from": text_from, "sample": sample,
-                      "split": split, **target(s_value - row["S_broad"], scheme)})
+                      "split": split, **target(s_value - reference, scheme)})
 
     for (text, sample), row in sorted(usable.items()):
         add(text, sample, text, row["S"], "matched")

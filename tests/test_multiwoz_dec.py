@@ -147,3 +147,188 @@ def test_enrichment_ratio_compares_the_top_share_with_the_overall_share():
     found = enrichment(pairs, set(pairs[:2]), tags, ItemBoot([item for item, _ in pairs], 50, 1))
     assert found["x"]["share_top"] == 1.0 and found["x"]["share_all"] == 0.2 and found["x"]["ratio"] == 5.0
     assert jaccard({1, 2, 3}, {2, 3, 4}) == 0.5 and math.isclose(jaccard(set(), set()), 0.0)
+
+
+def test_training_typos_and_fillers_are_seeded_and_follow_the_frozen_bank():
+    from robust_likelihood.multiwoz.dec_augment import fill_variant, typo_variant, variants
+    from robust_likelihood.multiwoz.perturb import words
+
+    x = "I want a cheap place to eat in the north, any food is fine."
+    one = typo_variant(x, "h", 3, "typo1", 1, frozenset())
+    assert one == typo_variant(x, "h", 3, "typo1", 1, frozenset()) and one != typo_variant(x, "h", 4, "typo1", 1, frozenset())
+    two, edits = typo_variant(x, "h", 3, "typo2", 2, frozenset())
+    assert len(edits) == 2 and len({edit["start"] for edit in edits}) == 2
+    assert all(len(edit["word"]) >= 3 and edit["typo"][0] == edit["word"][0] and edit["typo"][-1] == edit["word"][-1]
+               for edit in edits)
+    changed = [old for (_, _, old), (_, _, new) in zip(words(x), words(two)) if old != new]
+    assert len(changed) == 2
+    assert typo_variant("Hi to me", "h", 0, "typo2", 2, frozenset()) is None  # one word of 3+ letters
+    fillers = {"openers": ["O1."], "leadins": ["L1."], "thanks": ["T1."], "closings": ["C1."]}
+    assert fill_variant(" hello there ", "h", 0, "fill2", fillers) == "O1. hello there T1."
+    seen = {fill_variant("hello", "h", sample, "fill1", fillers) for sample in range(60)}
+    assert seen == {"O1. hello", "L1. hello", "hello T1.", "hello C1."}
+    config = {"typo_doses": {"typo1": 1, "typo2": 2}, "fillers": fillers}
+    assert set(variants(x, "h", 3, config, frozenset(), paraphrase="p")) == {"typo1", "typo2", "fill1", "fill2", "para"}
+
+
+def test_paraphrase_check_and_augmentation_draws():
+    from robust_likelihood.multiwoz.dec_augment import check_paraphrase, sample_key
+    from robust_likelihood.multiwoz.dec_student import augmented_validation, make_augment
+    from robust_likelihood.multiwoz.semantic import Extractor, load_vocab
+    from test_multiwoz_sim_score import DERIVED
+
+    extractor = Extractor(load_vocab(DERIVED))
+    x = "I want cheap italian food in the north."
+    assert check_paraphrase(x, "  ", extractor) == "empty" and check_paraphrase(x, x + " ", extractor) == "same"
+    assert check_paraphrase(x, "I'd like expensive italian food in the north.", extractor) == "slots"
+    assert check_paraphrase(x, "Looking for inexpensive Italian food up north, please.", extractor) in (None, "slots")
+    assert check_paraphrase(x, "Cheap italian food in the north, please.", extractor) is None
+    variants = {sample_key("t", 0): ["v1", "v2"]}
+    row = {"text_from": "t", "sample": 0, "h": "h", "ids": [0]}
+    augment = make_augment(variants, lambda h, x: [1 if x == "v1" else 2], 0.5)
+    rng = random.Random(0)
+    drawn = [augment(row, rng)[0] for _ in range(4000)]
+    assert abs(drawn.count(0) / 4000 - 0.5) < 0.03 and abs(drawn.count(1) - drawn.count(2)) < 200
+    lonely = dict(row, text_from="u")
+    assert all(augment(lonely, rng) == [0] for _ in range(20))
+    val = augmented_validation([row, lonely], variants, lambda h, x: [9], 1)
+    assert len(val) == 1 and val[0]["ids"] == [9] and row["ids"] == [0]
+
+
+def test_aug_para_smoke_on_a_tiny_model(tmp_path):
+    torch = pytest.importorskip("torch")
+    transformers = pytest.importorskip("transformers")
+    import json
+    from pathlib import Path
+
+    from robust_likelihood.multiwoz.dec_augment import run_aug_para
+    from robust_likelihood.storage import read_jsonl, repo_root, write_jsonl
+    from test_multiwoz_sim_score import DERIVED, TinyTokenizer
+
+    torch.manual_seed(0)
+    model = transformers.GPT2LMHeadModel(transformers.GPT2Config(
+        vocab_size=48, n_positions=1024, n_embd=16, n_layer=1, n_head=2)).eval()
+    texts = sorted({row["text"] for row in read_jsonl(DERIVED / "probe.jsonl") if row["set"] == "clean"})[:2]
+    phase2 = tmp_path / "phase2"
+    write_jsonl(phase2 / "lm_samples.jsonl", [{"text": text, "sample": index, "S": None if index == 3 else 1.0,
+                                               "reply": "" if index == 2 else f"cheap food {index}"}
+                                              for text in texts for index in range(5)])
+    summary = run_aug_para(repo_root(), model_key="qwen25_inst", phase2=phase2, results_root=tmp_path, batch_size=3,
+                           limit=6, model=model, tokenizer=TinyTokenizer(), device="cpu")
+    run = Path(summary["run_dir"])
+    rows = read_jsonl(run / "paraphrases.jsonl")
+    manifest = json.loads((run / "manifest.json").read_text(encoding="utf-8"))
+    assert run.name.endswith("-augpara-qwen25_inst-smoke") and len(rows) == manifest["samples"] == 6
+    assert [row["batch"] for row in rows] == [0, 0, 0, 1, 1, 1] and manifest["sampling_is_tempered"]
+    assert all(row["sample"] not in (2, 3) for row in rows)  # empty and unscored samples are not training samples
+    assert all(row["kept"] == (row["rejected"] is None) for row in rows)
+    with pytest.raises(ValueError):
+        run_aug_para(repo_root(), model_key="osim_mid", phase2=phase2, model=model, tokenizer=TinyTokenizer())
+
+
+def test_augmented_training_keeps_the_shuffle_and_reports_the_augmented_loss():
+    torch = pytest.importorskip("torch")
+    transformers = pytest.importorskip("transformers")
+    from robust_likelihood.multiwoz.wk_student import RUNS, SETTINGS, build_student, encode, train_student
+    from test_multiwoz_sim_score import TinyTokenizer
+
+    tokenizer = TinyTokenizer()
+    settings = dict(SETTINGS, batch_size=8, epochs=1, eval_every=5, lr_lora=1e-2, lr_head=5e-2)
+    rows = [{"h": "cheap" if n % 2 else "dear", "x": "aaaa" if n % 2 else "zzzz", "T_clip": float(n % 2), "bin": n % 2,
+             "text_from": "t", "sample": n} for n in range(40)]
+    for row in rows:
+        row["ids"] = encode(tokenizer, row["h"], row["x"], 64)
+    seen = []
+
+    def augment(row, rng):
+        seen.append(row["sample"])
+        return row["ids"] if rng.random() < 0.5 else encode(tokenizer, row["h"], row["x"] + " please", 64)
+
+    def run(hook):
+        torch.manual_seed(0)
+        config = transformers.Qwen3Config(vocab_size=48, hidden_size=16, intermediate_size=32, num_hidden_layers=1,
+                                          num_attention_heads=2, num_key_value_heads=1, head_dim=8)
+        student, _ = build_student(transformers.Qwen3Model(config).eval(), 16, "linear", 1, settings)
+        return train_student(student, rows[:32], rows[32:], RUNS["R-lin"], settings, 0, torch.device("cpu"),
+                             log=lambda _: None, augment=hook, val_aug=rows[32:36] if hook else None)
+
+    plain, augmented = run(None), run(augment)
+    order = list(range(32))
+    random.Random(settings["seed"]).shuffle(order)
+    assert seen == order and plain["steps"] == augmented["steps"] == 4
+    assert "val_loss_aug" in augmented["curve"][-1] and "val_loss_aug" not in plain["curve"][-1]
+
+
+def test_grid_means_spreads_and_the_noise_floor():
+    from robust_likelihood.multiwoz.dec_grid import cells, compare, predictions
+
+    def block(ref, aug, seed, typo1, rho, neg):
+        scores = {"all": {"size_kept": {"named": 1.1}, "contra_log_bf": 6.0, "mean_log_p_goal": {"mean": -1.3}},
+                  "robustness": {"kinds": {"para1": {"argmax_flip": {"mean": 0.02}}},
+                                 "posterior_hrewrite": {"argmax_flip_rate": {"mean": 0.07}}},
+                  "part_a": {kind: {"argmax_flip": {"mean": typo1 if kind == "typo1" else 0.03}}
+                             for kind in ("typo1", "typo2", "fill2")}}
+        return {"setup": {"ref": ref, "augmentation": {"aug": aug}, "seed": seed}, "agreement": {"all": {"spearman": rho}},
+                "forms": {"cont": scores}, "negation": {"cont": {"negation_respected": {"mean": neg}}}}
+
+    students = {}
+    for ref in ("none", "broad", "chat"):
+        for aug in ("off", "on"):
+            for seed, shift in ((20261124, 0.0), (20261216, 0.004)):
+                typo1 = {"none": 0.09, "broad": 0.05, "chat": 0.05}[ref] - (0.02 if aug == "on" else 0.0) + shift
+                key = "R-mlp" if (ref, aug, seed) == ("broad", "off", 20261124) else f"R-mlp {ref}-aug{aug}-{seed}"
+                students[key] = block(ref, aug, seed, typo1, 0.94 + shift, 0.6)
+    grid = cells({"students": students})
+    assert sorted(grid) == ["broad|off", "broad|on", "chat|off", "chat|on", "none|off", "none|on"]
+    assert grid["broad|off"]["runs"] == {"20261124": "R-mlp", "20261216": "R-mlp broad-augoff-20261216"}
+    assert grid["none|off"]["mean"]["flip:typo1"] == pytest.approx(0.092)
+    assert grid["none|off"]["spread"]["flip:typo1"] == pytest.approx(0.004)
+    found = compare(grid, "none|off", "broad|off", "flip:typo1")
+    assert found["difference"] == pytest.approx(0.04) and found["floor"] == pytest.approx(0.005) and found["counts"]
+    small = compare(grid, "chat|off", "broad|off", "spearman")
+    assert small["difference"] == pytest.approx(0.0) and small["floor"] == pytest.approx(0.02) and not small["counts"]
+    verdicts = {row["id"]: row["pass"] for row in predictions(grid)}
+    assert verdicts == {"P-C1": False, "P-C2": True, "P-C3": True, "P-C4": True, "P-C5": True}
+
+
+def test_student_predict_reloads_the_checkpoint_and_predicts_the_negation_set(tmp_path):
+    torch = pytest.importorskip("torch")
+    transformers = pytest.importorskip("transformers")
+    import json
+
+    from robust_likelihood.multiwoz.dec_student import student_predict
+    from robust_likelihood.multiwoz.wk_student import RUNS, SETTINGS, build_student, encode, evaluation_rows, predict
+    from robust_likelihood.storage import read_jsonl, repo_root, write_jsonl
+    from test_multiwoz_sim_score import DERIVED, TinyTokenizer
+
+    config = transformers.Qwen3Config(vocab_size=48, hidden_size=16, intermediate_size=32, num_hidden_layers=1,
+                                      num_attention_heads=2, num_key_value_heads=1, head_dim=8)
+
+    def backbone():
+        torch.manual_seed(0)
+        return transformers.Qwen3Model(config).eval()
+
+    tokenizer, settings = TinyTokenizer(), dict(SETTINGS)
+    student, _ = build_student(backbone(), 16, "mlp", 1, settings)
+    torch.manual_seed(1)
+    with torch.no_grad():
+        for name, parameter in student.named_parameters():
+            if parameter.requires_grad:
+                parameter.add_(0.1 * torch.randn_like(parameter))
+    state = {name: tensor.clone() for name, tensor in student.state_dict().items()
+             if name.startswith("head.") or name.endswith((".A", ".B"))}
+    human = [row for row in evaluation_rows(repo_root(), DERIVED) if row["set"] == "human"][:6]
+    for row in human:
+        row["ids"] = encode(tokenizer, row["h"], row["x"], settings["max_tokens"])
+    found, _ = predict(student, human, 2, torch.device("cpu"))
+    run = tmp_path / "run"
+    write_jsonl(run / "predictions.jsonl", [{"set": "human", "item_id": row["item_id"], "hyp_key": row["hyp_key"],
+                                             "output": value} for row, value in zip(human, found)])
+    torch.save(state, run / "checkpoint.pt")
+    (run / "manifest.json").write_text(json.dumps({"run": "R-mlp", "settings": settings, "scheme": {"edges": [0.0]},
+                                                   "backbone": {"id": "tiny", "revision": "x"}}))
+    report = student_predict(repo_root(), run, device="cpu", check_pairs=6, backbone=backbone(), tokenizer=tokenizer)
+    assert report["checked_pairs"] == 6 and report["max_abs_gap"] < 1e-5
+    rows = read_jsonl(run / "predictions_neg.jsonl")
+    assert len(rows) == report["negation_predicted"] == 6584 and all(row["set"] == "negation" for row in rows)
+    assert {"unit_id", "variant", "hyp", "output"} <= set(rows[0])

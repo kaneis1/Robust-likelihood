@@ -110,3 +110,68 @@ analysis can be audited.
   under every reference.
 - **P-B5's teacher** is the continuous teacher under `broad` (equal to raw qwen3_base, as above).
   Each student is compared with it, not with the binned teacher.
+- **The existing students' negation predictions** come from `student-predict`. It rebuilds each student
+  from `checkpoint.pt` and first re-predicts 256 of its human pairs, which must match its saved
+  `predictions.jsonl`. New runs write `predictions_neg.jsonl` themselves.
+
+## Part C interpretations (fixed before any result)
+
+### C1
+
+- **Training samples: 29,513.** These are the samples with a score and a non-empty reply, the same
+  `x` that `build_pairs` trains on. Every count and paraphrase is over them.
+- **typo1, typo2.** Words of 3 or more letters, letters only (`str.isalpha`), so numbers and words with
+  an apostrophe are never edited. Slot words are allowed. The plan protects nothing else, so the test
+  typos' protected words (negations, "any", …) may get a typo too; a typo adds no negation. The ops
+  are `perturb.edit_words`'s, so a typo that spells a lexicon word is redrawn, as for the test typos.
+  The kinds are drawn independently (the seed includes the kind), not nested. A variant exists only if
+  all k words changed. Coverage: typo1 99.8%, typo2 99.3% of the samples.
+- **fill1, fill2** join with a space and add no period, like `perturb`'s test fillers. The training
+  bank shares no sentence with `multiwoz.perturb` or `clips.perturb` (checked in `metrics_c1.json`).
+- **Paraphrases.**
+  - One per sample (not per distinct text), from a single user message: the frozen prompt under
+    Qwen2.5's chat template, which adds its default system message.
+  - The prompts are batched with left padding in (text, sample) order. Each batch is seeded with
+    `text_seed(20261215, "aug-para:<batch>")`.
+  - `sampling_is_exact` cannot hold at temperature 0.7. The check instead is that every step's scores
+    equal logits / 0.7: no default of the model (top_p 0.8, top_k 20, repetition penalty 1.05) leaks in.
+  - The paraphrase is stripped of surrounding whitespace. The keep rule is exactly the plan's three
+    checks. Paraphrases that hit the 96-token limit are counted and reported but not rejected, because
+    the rule is frozen.
+
+### C2
+
+- **The split stays last week's** for every run: held-out foods and the 5% validation share use
+  20261124. `--seed` sets the initialization, the shuffle and the augmentation draws. Every run trains
+  on the same pairs for the same number of steps. A sample without a `chat` score would leave the data;
+  the count is reported as `without_ref` and expected to be 0.
+- **Targets under `none` and `chat`** keep cent1B:6bins' edges and centres, with that reference's H, σ
+  and clip. Under `broad` the scheme is last week's, checked equal to the R-mlp run's manifest.
+- **Augmentation draws** use their own generator, so a seed's pair order is the same with augmentation
+  on and off. With probability 0.5 the pair's x becomes one of its valid variants, chosen uniformly.
+- **Augmented validation loss.** Each validation pair whose x has a variant gets one, chosen uniformly
+  with a fixed generator. It is reported in every new run, augmented or not, so the cells compare.
+  The best state is still chosen on the clean validation loss. Every new run therefore needs
+  `aug_para.jsonl`.
+
+### C3
+
+- `student-eval --negation … --name metrics_c3` reads each run with its own scheme, keys it by its
+  label, and adds per form:
+  - the B2 negation metrics;
+  - `part_a`: wk_analyze's `raw_metrics` for every Part A kind, with the student's prediction on the
+    human turn as the unit's original;
+  - `bf_changes`: the median |Δ log BF| over `bf_pairs` for para1, para2 and each hypothesis
+    rewording, plus the rewordings pooled.
+- **Flips** keep last week's student definitions: argmax flips of the posterior; para1 from
+  `robustness`, typo1, typo2 and fill2 from `part_a`, hypothesis rewording from `claim1.posterior`.
+  Continuous scores do not tie, so these equal TV flips.
+- **Seed spread** is |seed 1 − seed 2|. Metrics in nats have no fixed floor, so their noise floor is
+  the seed spread alone. P-C1's "size principle kept" is the slot-named one, as last week's D2.
+- **Reproduction of `metrics_d.json`.**
+  - With the Part C changes, student-eval on the three existing runs writes the same bytes as the
+    unmodified code (HEAD `0dce211`, run from a worktree on the same inputs).
+  - Both differ from the committed `metrics_d.json` in 12 values, each in the last digit of a
+    bootstrap interval end (about 1e-16), including baselines this week does not touch. That is the
+    local environment (Python 3.14), not the code.
+  - The reproduction is repeated on the cluster, and its result is reported at STOP 1.

@@ -47,6 +47,11 @@ PRIMARY = {"R-lin": "cont", "R-mlp": "cont", "C-mlp": "expected"}
 FORMS = {"R-lin": ("cont", "bin"), "R-mlp": ("cont", "bin"), "C-mlp": ("expected", "argmax")}
 
 
+def primary(key: str) -> str:
+    """The primary form of a result key: the run ("R-mlp"), or a labelled run ("R-mlp none-augon-20261216")."""
+    return PRIMARY[key.split()[0]]
+
+
 def key_of(row: dict) -> tuple:
     if row["set"] == "human":
         return (row["item_id"], row["hyp_key"], ORIGINAL, ORIGINAL)
@@ -171,7 +176,14 @@ def agreement_with_teacher(rows: list[dict], boot: ItemBoot) -> dict:
 
 
 def run_student_eval(root: Path, *, runs: list[Path], phase2: list[Path], jev: Path | None, out: Path,
-                     derived: Path | None = None) -> dict:
+                     derived: Path | None = None, negation: Path | None = None, name: str = "metrics_d") -> dict:
+    """Metrics of the student runs against the teacher and baselines, written to out/{name}.json.
+
+    Week of 15 Dec Part C3: each run is read with its own scheme (its reference's H and sigma) and keyed by
+    its label ("R-mlp none-augon-20261216") when it has one. With negation (the B2 units file) each run also
+    gets, per form, the B2 negation metrics from predictions_neg.jsonl and wk_analyze's Part A metrics
+    (raw_metrics: |Delta log BF|, sign changes, posterior flips), with the student's prediction on the
+    human turn as the unit's original. Without negation the output is last week's."""
     clock = time.monotonic()
     derived = derived or root / DERIVED_DIR
     config = load_config(root)
@@ -193,11 +205,23 @@ def run_student_eval(root: Path, *, runs: list[Path], phase2: list[Path], jev: P
     abc = read_json(abc_path) if abc_path.exists() else {"models": {}}
     result: dict = {"scheme": scheme, "held_out_foods": sorted(foods), "unseen_food_items": unseen, "students": {},
                     "baselines": {}}
+    if negation is not None:
+        from robust_likelihood.multiwoz.dec_binning import SEED as DEC_SEED
+        from robust_likelihood.multiwoz.dec_grid import bf_changes
+        from robust_likelihood.multiwoz.dec_negation import negation_metrics
+        from robust_likelihood.multiwoz.semantic import Extractor, load_vocab
+        from robust_likelihood.multiwoz.wk_analyze import orig, raw_metrics, unit_rows
+        from robust_likelihood.multiwoz.wk_units import load_units
+
+        neg_units = read_jsonl(negation)
+        neg_boot = ItemBoot(sorted({unit["item_id"] for unit in neg_units}), REPLICATES, DEC_SEED)
+        part_a_units = {unit["unit_id"]: unit for unit in load_units(derived)}
+        extractor = Extractor(load_vocab(derived))
 
     for path, manifest in manifests.items():
         run = manifest["run"]
         rows = read_jsonl(path / "predictions.jsonl")
-        values = [student_values(row["output"], scheme) for row in rows]
+        values = [student_values(row["output"], manifest["scheme"]) for row in rows]
         block = {"run_dir": path.as_posix(), "train_pairs": manifest["train_pairs"], "best_step": manifest.get("best_step"),
                  "best_val_loss": manifest.get("best_val_loss"), "train_seconds": manifest.get("train_seconds"),
                  "pairs_per_second": manifest.get("pairs_per_second"), "curve": manifest.get("curve"), "forms": {}}
@@ -228,7 +252,25 @@ def run_student_eval(root: Path, *, runs: list[Path], phase2: list[Path], jev: P
             block["forms"][form] = {scope: inference(log, items, metas, changed, corpus_boot, boot, ids)
                                     for scope, ids in scopes.items()}
             block["forms"][form]["robustness"] = robustness(log, bins, metas, boot, clean_ids, SEED)
-        result["students"][run] = block
+            if negation is not None:
+                with_originals = dict(log)
+                for (item, key, hvar, uvar), value in log.items():
+                    if hvar == uvar == ORIGINAL:
+                        for kind in PART_A_KINDS:
+                            with_originals[(item, key, ORIGINAL, orig(kind))] = value
+                block["forms"][form]["part_a"] = raw_metrics(unit_rows(with_originals, metas, part_a_units, extractor),
+                                                             {}, boot)
+                block["forms"][form]["bf_changes"] = bf_changes(log, metas, boot)
+        if negation is not None:
+            neg_rows = read_jsonl(path / "predictions_neg.jsonl") if (path / "predictions_neg.jsonl").exists() else []
+            table = {(row["unit_id"], row["variant"], row["hyp"]): student_values(row["output"], manifest["scheme"])
+                     for row in neg_rows}
+            block["negation"] = {form: negation_metrics(
+                neg_units, lambda unit, variant, hyp, form=form: (table.get((unit, variant, hyp)) or {}).get(form_key(form)),
+                neg_boot) for form in FORMS[run]} if table else None
+            block["setup"] = {"ref": manifest.get("ref", "broad"), "augmentation": manifest.get("augmentation", {"aug": "off"}),
+                              "seed": manifest["settings"]["seed"], "scheme": manifest["scheme"]}
+        result["students"][manifest.get("label") or run] = block
 
     phase2_runs, week = discover(phase2), discover_week(phase2)
     teacher_run = phase2_runs.get("qwen3_base|F")
@@ -281,13 +323,15 @@ def run_student_eval(root: Path, *, runs: list[Path], phase2: list[Path], jev: P
     result["predictions"] = predictions(result, abc)
     result["verdict"] = verdict(result)
     out.mkdir(parents=True, exist_ok=True)
-    write_json(out / "metrics_d.json", result)
+    write_json(out / f"{name}.json", result)
     manifest = {"kind": "student-eval", "git": git_state(root), "runs": [path.as_posix() for path in runs],
                 "phase2": [path.as_posix() for path in phase2], "jev": None if jev is None else jev.as_posix(),
                 "bootstrap": {"replicates": REPLICATES, "seed": SEED},
                 "finished_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                 "elapsed_seconds": round(time.monotonic() - clock, 1)}
-    write_json(out / "manifest_d.json", manifest)
+    if negation is not None:
+        manifest["negation"] = {"units": negation.as_posix(), "bootstrap_seed": DEC_SEED}
+    write_json(out / f"manifest_{name.removeprefix('metrics_')}.json", manifest)
     return {"out": str(out), "predictions": result["predictions"], "verdict": result["verdict"]}
 
 
@@ -321,7 +365,7 @@ def figure_five(root: Path, derived: Path, result: dict, scheme: dict, inputs, w
         "fill2": part_a_flips(part_a, metas, boot, clean_ids, "fill2") if rows else None,
         "hypothesis rewording": _get(teacher, "posterior_hrewrite", "argmax_flip_rate")}
     for run, block in result["students"].items():
-        robust = _get(block, "forms", PRIMARY[run], "robustness")
+        robust = _get(block, "forms", primary(run), "robustness")
         found[f"student {run}"] = {kind: _get(robust, "kinds", kind, "argmax_flip") for kind in ("para1", "typo1", "fill2")}
         found[f"student {run}"]["hypothesis rewording"] = _get(robust, "posterior_hrewrite", "argmax_flip_rate")
     return found
@@ -341,16 +385,16 @@ def predictions(result: dict, abc: dict) -> list[dict]:
     rho = {run: _get(block, "agreement", "all", "spearman") for run, block in students.items()}
     found.append({"id": "D1", "statement": "Spearman >= 0.7 between T_hat and T on human pairs, for at least one run",
                   "value": rho, "pass": any(value is not None and value >= 0.7 for value in rho.values())})
-    kept = {run: _get(block, "forms", PRIMARY[run], "all", "size_kept", "named") for run, block in students.items()}
+    kept = {run: _get(block, "forms", primary(run), "all", "size_kept", "named") for run, block in students.items()}
     found.append({"id": "D2", "statement": "size principle kept (implicit, slot named) between 0.5 and 2",
                   "value": kept, "per_run": {run: value is not None and 0.5 <= value <= 2 for run, value in kept.items()},
                   "pass": any(value is not None and 0.5 <= value <= 2 for value in kept.values())})
-    contra = {run: _get(block, "forms", PRIMARY[run], "all", "contra_log_bf") for run, block in students.items()}
+    contra = {run: _get(block, "forms", primary(run), "all", "contra_log_bf") for run, block in students.items()}
     found.append({"id": "D3", "statement": "contradiction log Bayes factor >= 3 nats", "value": contra,
                   "per_run": {run: value is not None and value >= 3 for run, value in contra.items()},
                   "pass": any(value is not None and value >= 3 for value in contra.values())})
     teacher_para1 = _get(abc, "models", "qwen3_base|F", "part_c", result["scheme"]["choice"], "agreement", "para1", "mean")
-    para1 = {run: _get(block, "forms", PRIMARY[run], "robustness", "kinds", "para1", "bin_agreement", "mean")
+    para1 = {run: _get(block, "forms", primary(run), "robustness", "kinds", "para1", "bin_agreement", "mean")
              for run, block in students.items()}
     found.append({"id": "D4", "statement": "bin agreement under para1 >= the teacher's", "value": {
         "students": para1, "teacher": teacher_para1},
@@ -365,7 +409,7 @@ def predictions(result: dict, abc: dict) -> list[dict]:
     mine = {}
     for run, block in students.items():
         mine[run] = {"size_gap": None if kept[run] is None else abs(kept[run] - 1),
-                     "para_abs_delta_log_bf": _get(block, "forms", PRIMARY[run], "robustness", "utterance", "para",
+                     "para_abs_delta_log_bf": _get(block, "forms", primary(run), "robustness", "utterance", "para",
                                                    "abs_delta", "median")}
     ok = small_kept is not None and small_para is not None and any(
         found_run["size_gap"] is not None and found_run["para_abs_delta_log_bf"] is not None
@@ -390,8 +434,8 @@ def verdict(result: dict) -> dict:
     per_run = {}
     for run, block in students.items():
         rho = _get(block, "agreement", "all", "spearman")
-        kept = _get(block, "forms", PRIMARY[run], "all", "size_kept", "named")
-        contra = _get(block, "forms", PRIMARY[run], "all", "contra_log_bf")
+        kept = _get(block, "forms", primary(run), "all", "size_kept", "named")
+        contra = _get(block, "forms", primary(run), "all", "contra_log_bf")
         d1 = rho is not None and rho >= 0.7
         d2 = kept is not None and 0.5 <= kept <= 2
         d3 = contra is not None and contra >= 3
