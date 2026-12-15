@@ -1,0 +1,30 @@
+{
+  "bootstrap": {
+    "replicates": 2000,
+    "seed": 20261215
+  },
+  "elapsed_seconds": 34.7,
+  "finished_at": "2026-12-15T09:21:34Z",
+  "git": {
+    "commit": "1018b47773239d13a7b28ad55521eb15939596a1",
+    "dirty": true
+  },
+  "inputs": {
+    "phase2": "results/multiwoz/20261113T171734Z-sim-qwen3_base-F",
+    "uperturb": "results/multiwoz/20261125T192916Z-simwk-qwen3_base-F"
+  },
+  "kind": "dec-binning",
+  "offsets": {
+    "count": 20,
+    "seed": 20261215
+  },
+  "posterior_draw_seed": 20261124,
+  "widths": [
+    3.0,
+    2.0,
+    1.0,
+    0.5,
+    0.25,
+    0.1
+  ]
+}

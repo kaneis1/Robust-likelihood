@@ -88,6 +88,13 @@ def prepare(root: Path, config: dict, raw: Path | None = None, derived: Path | N
     }
 
 
+def _result_runs(root: Path) -> list[Path]:
+    """Every run folder of results/multiwoz, as the week-of-15-Dec commands discover their inputs."""
+    from robust_likelihood.multiwoz import RESULTS_DIR
+
+    return sorted(path.relative_to(root) for path in (root / RESULTS_DIR).iterdir() if path.is_dir())
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m robust_likelihood.multiwoz")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -222,6 +229,16 @@ def main(argv: list[str] | None = None) -> int:
                                      help="sim-score and sim-week run folders (teacher, baselines)")
     student_eval_parser.add_argument("--jev", default=None, help="the Jev full run (scores.jsonl)")
     student_eval_parser.add_argument("--out", default="docs/week_nov24_results")
+    dec_out = str(Path("docs") / "week_dec15_results")
+    binning_parser = sub.add_parser("dec-binning", help="week of 15 Dec A1: bin-width sweep on the teacher's scores")
+    binning_parser.add_argument("--runs", nargs="*", default=None,
+                                help="sim-score and sim-week run folders (default: every folder of results/multiwoz)")
+    binning_parser.add_argument("--out", default=dec_out)
+    outliers_parser = sub.add_parser("dec-outliers", help="week of 15 Dec A2: the students' 50 worst pairs, tagged")
+    outliers_parser.add_argument("--runs", nargs="+", required=True, help="the student run folders")
+    outliers_parser.add_argument("--phase2", nargs="*", default=None,
+                                 help="sim-score run folders (default: every folder of results/multiwoz)")
+    outliers_parser.add_argument("--out", default=dec_out)
     wk_report_parser = sub.add_parser("wk-report", help="week of 24 Nov: summary.md and figures")
     wk_report_parser.add_argument("--out", default="docs/week_nov24_results")
     wk_report_parser.add_argument("--no-figures", action="store_true")
@@ -543,6 +560,19 @@ def _dispatch(args) -> int:
                                    phase2=[Path(path) for path in args.phase2],
                                    jev=Path(args.jev) if args.jev else None, out=root / args.out)
         print(json.dumps(summary, indent=2, ensure_ascii=False))
+        return 0
+    if args.command == "dec-binning":
+        from robust_likelihood.multiwoz.dec_binning import run_dec_binning
+
+        runs = [Path(path) for path in args.runs] if args.runs else _result_runs(root)
+        print(json.dumps(run_dec_binning(root, runs=runs, out=root / args.out), indent=2, ensure_ascii=False))
+        return 0
+    if args.command == "dec-outliers":
+        from robust_likelihood.multiwoz.dec_outliers import run_dec_outliers_cli
+
+        runs = [Path(path) for path in args.phase2] if args.phase2 else _result_runs(root)
+        print(json.dumps(run_dec_outliers_cli(root, students=[Path(path) for path in args.runs], runs=runs,
+                                              out=root / args.out), indent=2, ensure_ascii=False))
         return 0
     if args.command == "wk-report":
         from robust_likelihood.multiwoz.wk_report import run_wk_report

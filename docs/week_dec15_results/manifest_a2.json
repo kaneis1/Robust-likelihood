@@ -1,0 +1,23 @@
+{
+  "bootstrap": {
+    "replicates": 2000,
+    "seed": 20261215
+  },
+  "elapsed_seconds": 23.9,
+  "finished_at": "2026-12-15T09:21:24Z",
+  "git": {
+    "commit": "1018b47773239d13a7b28ad55521eb15939596a1",
+    "dirty": true
+  },
+  "kind": "dec-outliers",
+  "others": {
+    "osim_mid|S": "results/multiwoz/20261113T154405Z-sim-osim_mid-S",
+    "userlm|S": "results/multiwoz/20261113T171948Z-sim-userlm-S"
+  },
+  "phase2": "results/multiwoz/20261113T171734Z-sim-qwen3_base-F",
+  "students": [
+    "results/multiwoz/20261125T231020Z-student-R-lin",
+    "results/multiwoz/20261125T231020Z-student-R-mlp",
+    "results/multiwoz/20261125T234525Z-student-C-mlp"
+  ]
+}
