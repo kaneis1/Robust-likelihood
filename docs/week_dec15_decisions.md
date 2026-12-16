@@ -213,6 +213,16 @@ analysis can be audited.
   29,513 samples 22,848 kept (77.4%), 4,847 identical to x, 1,818 with another slot tuple, 0 empty, none
   cut at 96 tokens; every step's scores equal logits / 0.7. `aug-build` on them (`metrics_c1.json`):
   valid variants per sample 5 for 22,788 samples, 4 for 6,577, 3 for 106, 2 for 42.
+- **Scoring, full runs.** qwen3_base (job 1343414, H100 MIG 3g.47gb, 34 min; the allocator logged
+  out-of-memory retries that it recovered from): refscore 71,124 sequences in 1,722 s = 59,708 rows of
+  one sequence (29,619 samples and 235 human turns, × chat and help) and 5,708 group rows of two
+  (2,854 groups × 2 references, each with its co-batched `S_orig`); negscore 9,848 rows in 252 s. No
+  null or non-finite score; template and boundary checks pass (80,972 boundary pairs, 0 failures).
+  qwen3_06_base and osim_mid negscore (job 1343415): 2 min 53 s together.
+- **The negation result is not a scoring bug.** Checked by hand on SNG01165 (food = thai): log P(u | B+thai)
+  − log P(u | B) is −1.7 nats on the clean turn, +10.5 with "I'd like thai food", +4.8 with "I don't
+  want thai food" and +5.5 with "Anything but thai food, please". Naming the value raises B+X; the
+  negation removes only part of that. On a price unit (SNG01184, "Nothing cheap, please") B+cheap falls.
 
 ## Part D interpretations (fixed before any result)
 

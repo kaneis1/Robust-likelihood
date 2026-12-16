@@ -1,0 +1,28 @@
+{
+  "bootstrap": {
+    "replicates": 2000,
+    "seed": 20261215
+  },
+  "elapsed_seconds": 16.4,
+  "finished_at": "2026-12-16T05:48:54Z",
+  "git": {
+    "commit": "79e597230d9d88423652a247ec8f69e1126ed999",
+    "dirty": false
+  },
+  "inputs": {
+    "negscore": {
+      "osim_mid|S": "results/multiwoz/20261216T051935Z-simdec-osim_mid-S",
+      "qwen3_06_base|F": "results/multiwoz/20261216T051826Z-simdec-qwen3_06_base-F",
+      "qwen3_base|F": "results/multiwoz/20261216T051402Z-simdec-qwen3_base-F"
+    },
+    "phase2": "results/multiwoz/20261113T171734Z-sim-qwen3_base-F",
+    "refscore": "results/multiwoz/20261216T051402Z-simdec-qwen3_base-F",
+    "students": [
+      "results/multiwoz/20261125T231020Z-student-R-lin",
+      "results/multiwoz/20261125T231020Z-student-R-mlp",
+      "results/multiwoz/20261125T234525Z-student-C-mlp"
+    ],
+    "uperturb": "results/multiwoz/20261125T192916Z-simwk-qwen3_base-F"
+  },
+  "kind": "dec-refs"
+}
