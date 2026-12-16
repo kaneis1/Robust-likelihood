@@ -73,6 +73,30 @@ def test_hsample_and_xscore_on_a_tiny_model(tmp_path: Path):
     assert all(item["prompt_id"] in plan[(item["domain"], item["prompt_from"])] for item in cross)
 
 
+def test_hsample_checks_sampling_before_it_sets_the_stop_string(tmp_path: Path, monkeypatch):
+    # The real sampling check on a model whose own config carries a stop string fails in generate (no tokenizer):
+    # the cluster smoke 1343928 stopped there. The draws themselves need a tokenizer with a vocabulary, so they
+    # are replaced here; the check and the scoring are real.
+    torch = pytest.importorskip("torch")
+    transformers = pytest.importorskip("transformers")
+    from robust_likelihood.clips import dec_domains
+    from test_multiwoz_sim_score import TinyTokenizer
+
+    seen = []
+
+    def fake_draw(model, tokenizer, prompt, count, config, seed):
+        seen.append((list(model.generation_config.stop_strings or []), list(config.stop_strings or [])))
+        return [{"output": " a b", "ended": True} for _ in range(count)]
+
+    monkeypatch.setattr(dec_domains, "draw", fake_draw)
+    torch.manual_seed(0)
+    model = transformers.GPT2LMHeadModel(transformers.GPT2Config(
+        vocab_size=48, n_positions=4096, n_embd=16, n_layer=1, n_head=2)).eval()
+    summary = dec_domains.run_hsample(repo_root(), "qwen3_8b", out_root=tmp_path, limit=1, count=2,
+                                      tokenizer=TinyTokenizer(), model=model, device="cpu", batch_size=4)
+    assert summary["sampling_is_exact"] and seen and all(pair == (["\n"], ["\n"]) for pair in seen)
+
+
 def test_domain_statistics_and_pairs():
     from robust_likelihood.clips.dec_domains import clips_pairs, domain_scheme, domain_stats
 

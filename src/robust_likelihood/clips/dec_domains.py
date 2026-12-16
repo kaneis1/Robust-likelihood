@@ -181,9 +181,12 @@ def run_hsample(root: Path, model_key: str = "qwen3_8b", *, out_root: Path | Non
         rows = [row for domain in DOMAINS for row in [found for found in rows if found["domain"] == domain][:limit]]
     config = with_settings(sampling_config(SAMPLING, tokenizer.eos_token_id, pad),
                            stop_strings=[STOP] if stop_strings else None)
-    use_config(model, config)
+    # As Phase 2: the newline stop is a stopping rule, not a logits processor, so the check runs while the model's
+    # own config is the same sampling without it (generate fills a probe's unset fields from the model's config,
+    # and a stop string there needs the tokenizer). The stop string is set for the draws after.
     exact = sampling_is_exact(model, list(tokenizer(rows[0]["prompt"], add_special_tokens=False)["input_ids"]),
-                              with_settings(config, stop_strings=None))
+                              use_config(model, with_settings(config, stop_strings=None)))
+    use_config(model, config)
     run_dir = _run_dir(root, out_root, started, "hsample", model_key, bool(limit))
     found, stage = [], time.monotonic()
     for row in rows:
