@@ -261,8 +261,8 @@ def student_train(
     import torch
     import transformers
 
+    from robust_likelihood.multiwoz.dec_augment import Augmenter
     from robust_likelihood.multiwoz.dec_student import (
-        Augmenter,
         augmented_validation,
         make_augment,
         negation_rows,
