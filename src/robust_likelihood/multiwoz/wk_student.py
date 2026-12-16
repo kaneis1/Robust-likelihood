@@ -250,6 +250,9 @@ def student_train(
     aug: str = "off",
     seed: int | None = None,
     refscore: Path | None = None,
+    domains: list[str] | None = None,
+    clips_samples: Path | None = None,
+    clips_xscore: Path | None = None,
 ) -> dict:
     """One student run. backbone and tokenizer may be passed in (tests); limit keeps the first N
     training pairs (smoke runs).
@@ -257,7 +260,11 @@ def student_train(
     Week of 15 Dec Part C (dec_student): ref is the teacher's reference (none, broad, chat; chat needs
     qwen3_base's refscore run), aug = on augments the training pairs, seed replaces the training seed
     (initialization, shuffle, augmentation draws; the split stays wk_student_data.SEED's). The defaults
-    are last week's run. Every run also predicts the B2 negation set (predictions_neg.jsonl)."""
+    are last week's run. Every run also predicts the B2 negation set (predictions_neg.jsonl).
+
+    Part D (clips.dec_domains): domains, of restaurant, mdkg and vh, are the domains trained on, the union
+    of their pairs shuffled together. A CLIPS domain needs the hsample and xscore runs; each domain's
+    targets use its own H, sigma and clip under ref (none or chat). The default is restaurant only."""
     import torch
     import transformers
 
@@ -277,6 +284,16 @@ def student_train(
 
     if aug not in ("off", "on"):
         raise ValueError(f"aug is off or on, not {aug}")
+    from robust_likelihood.clips.dec_domains import DOMAINS as CLIPS_DOMAINS
+
+    domains = list(domains or ["restaurant"])
+    if not domains or set(domains) - {"restaurant", *CLIPS_DOMAINS} or len(set(domains)) != len(domains):
+        raise ValueError(f"domains are restaurant, mdkg and vh, each once, not {domains}")
+    clips_domains = [domain for domain in CLIPS_DOMAINS if domain in domains]
+    if clips_domains and (clips_samples is None or clips_xscore is None):
+        raise ValueError("a CLIPS domain needs the clips hsample and xscore runs")
+    if clips_samples is not None and ref == "broad":
+        raise ValueError("broad has no CLIPS counterpart; a CLIPS domain trains under none or chat")
     spec = RUNS[run]
     settings = dict(SETTINGS, **(settings or {}))
     if seed is not None:
@@ -293,8 +310,24 @@ def student_train(
     pairs, counts = build_pairs(read_jsonl(phase2 / "lm_samples.jsonl"), read_jsonl(xscore_dir / "xscore.jsonl"),
                                 set(inputs.pool), set(foods), Extractor(load_vocab(derived)), scheme, ref_of=sample_ref)
     targets = ref_human_targets(inputs, scheme, human_ref)
-    custom = ref != "broad" or aug != "off" or seed is not None
-    label = f"{ref}-aug{aug}-{settings['seed']}" if custom else None
+    clips_block, clips_pairs_found = None, []
+    if clips_samples is not None:
+        from robust_likelihood.clips.dec_domains import clips_pairs, domain_scheme, domain_stats
+
+        clips_rows = read_jsonl(clips_samples / "samples.jsonl")
+        stats = domain_stats(clips_rows)
+        schemes = {domain: domain_scheme(stats[domain][ref], scheme["edges"], scheme["centres"]) for domain in stats}
+        clips_counts = {}
+        if clips_domains:
+            clips_pairs_found, clips_counts = clips_pairs(clips_rows, read_jsonl(clips_xscore / "xscore.jsonl"),
+                                                          schemes, ref, clips_domains)
+        clips_block = {"samples": clips_samples.as_posix(),
+                       "xscore": None if clips_xscore is None else clips_xscore.as_posix(),
+                       "schemes": schemes, "stats": stats, "counts": clips_counts}
+    trained = (pairs if "restaurant" in domains else []) + clips_pairs_found
+    multi = domains != ["restaurant"]
+    custom = ref != "broad" or aug != "off" or seed is not None or multi
+    label = (f"{ref}-aug{aug}-{settings['seed']}" + ("-" + "+".join(domains) if multi else "")) if custom else None
     run_dir = (results_root or root / RESULTS_DIR) / (
         f"{started.strftime('%Y%m%dT%H%M%SZ')}-student-{run}" + (f"-{label}" if label else "")
         + ("-smoke" if limit else ""))
@@ -312,12 +345,12 @@ def student_train(
     outputs = 1 if spec["loss"] == "mse" else len(scheme["edges"]) + 1
     student, wrapped = build_student(backbone, backbone.config.hidden_size, spec["head"], outputs, settings)
     trainable = sum(parameter.numel() for parameter in student.parameters() if parameter.requires_grad)
-    for pair in pairs:
+    for pair in pairs + clips_pairs_found:
         pair["ids"] = encode(tokenizer, pair["h"], pair["x"], settings["max_tokens"])
-    train = [pair for pair in pairs if pair["split"] == "train"]
+    train = [pair for pair in trained if pair["split"] == "train"]
     if limit:
         train = train[:limit]
-    val = [pair for pair in pairs if pair["split"] == "val"]
+    val = [pair for pair in trained if pair["split"] == "val"]
     augment, val_aug, augmentation = None, None, {"aug": aug}
     if custom:
         augmenter = Augmenter(root, derived)
@@ -347,6 +380,10 @@ def student_train(
     if custom:
         manifest.update({"label": f"{run} {label}", "ref": ref, "augmentation": augmentation,
                          "refscore": None if refscore is None else refscore.as_posix()})
+    if multi or clips_block is not None:
+        manifest.update({"domains": domains, "clips": clips_block,
+                         "train_pairs_by_domain": {domain: sum(1 for pair in train if pair.get("domain", "restaurant")
+                                                               == domain) for domain in domains}})
     write_json(run_dir / "manifest.json", manifest)
     result = train_student(student, train, val, spec, settings, pad, picked, augment=augment, val_aug=val_aug)
     state = result.pop("state")

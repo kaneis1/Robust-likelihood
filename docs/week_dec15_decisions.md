@@ -175,3 +175,80 @@ analysis can be audited.
     bootstrap interval end (about 1e-16), including baselines this week does not touch. That is the
     local environment (Python 3.14), not the code.
   - The reproduction is repeated on the cluster, and its result is reported at STOP 1.
+
+## Cluster, STOP 1 (16 Dec)
+
+- **Code on the cluster.** `~/Robust-likelihood` takes its code from git bundles, not GitHub (its origin is
+  `~/claims.bundle`). `week-dec15` came as `~/week-dec15.bundle` (22b985e..34a6623). The checkout needed
+  16 untracked files of `data/clips/derived/scores_noplanner/` out of the way. They were byte-identical
+  to the ones `4a26217` commits, and a copy is in `~/backup-scores_noplanner-20261216`.
+- **Reproduction of `metrics_d.json` on the cluster** (login node, Python 3.12.3, Linux, the same 36
+  inputs; the Jev run `20261026T034616Z-full` was copied from this machine, where last week's file was
+  made). Same structure and every non-float value. 71 floats differ from the committed file, the
+  largest by 8.6e-16 relative; locally (Python 3.14, Windows) 12 differ, the largest by 3.2e-16. The
+  output does not depend on `PYTHONHASHSEED` (seeds 1 and 999 give the same bytes), so within an
+  environment the run is deterministic, and the last digit depends on the platform's floating point.
+  Byte-exact reproduction is therefore not available in either current environment; the check used is
+  equality of everything but the last ulp of floats. student-eval reads `metrics_abc.json` from its
+  `--out` folder, so a scratch reproduction needs a copy of it there.
+- **The existing students reload.** `student-predict`'s 256 re-predicted human pairs agree with the
+  saved predictions to bf16 precision: mean |gap| 0.0066 (R-lin), 0.0042 (R-mlp), 0.0020 (C-mlp);
+  largest 0.023, 0.020, 0.016. The saved predictions came from different batches (other padding), and
+  bf16 kernels round by shape. A wrong reload would be off by O(1). "Must match" is read as this.
+- **Paraphrase smoke** (256 samples, qwen25_inst on an H100): 189 kept (73.8%), 52 identical to x,
+  15 with another slot tuple, none cut at 96 tokens; 57 samples/s, so the 29,513 take about 9 minutes.
+  The paraphraser is conservative: of the kept, 13% change only punctuation or case, 25% one word
+  (often a spelling, "centre" to "center"), 37% two or three, 26% four or more. The rule is frozen, so
+  all are kept.
+- **Scoring smoke** (`--first-items 5`, H100 NVL shared with another user's job). qwen3_base: 5,496
+  refscore sequences in 159 s and 216 negscore rows in 6.5 s, exactly the counts the local plan gives
+  for those 5 items; no missing or non-finite score, every group row carries its co-batched `S_orig`.
+  negscore 216 rows: qwen3_06_base 0.7 s, osim_mid 0.9 s. Projected full runs: refscore 71,124
+  sequences about 35 min, negscore 9,848 rows about 5 min (qwen3_base) and under 1 min (the others).
+- **A bug found before any training run.** `student_train` imported `Augmenter` from `dec_student`, where it
+  is not defined, so every Part C run would have stopped at its first line. The Part C test trained
+  through `train_student` directly and missed it. Fixed (it comes from `dec_augment`), and a test now runs
+  `student_train` end to end on a tiny backbone with the real Phase 2 samples.
+
+## Part D interpretations (fixed before any result)
+
+- **Commands.** The prompts of `pairs.jsonl`'s pragmatic keys: 48 mDKG and 223 VH, each count including
+  the empty prompt "\n", written `(none)`; 47 + 222 named commands, as the plan's 271. A command is its
+  prompt's last `Input:` line without the `Input:` label. The empty prompt is the same text in both
+  domains, so it is sampled twice, once per domain, with seeds that differ by domain.
+- **hsample.** Seed per (domain, command): `text_seed(20261215, "clips-hsample:<domain>:<prompt_id>")`.
+  64 samples in one `generate` call, `stop_strings` "\n" with every other option at its neutral value,
+  set as the model's own generation config (as Phase 2). The output is the decoded text before the first
+  newline (or end-of-text), its leading space kept, as CLIPS's keys have it. A sample that reaches 64
+  tokens without a newline is not ended and gets no score. Each ended sample is scored as CLIPS scores a
+  key (`clips.score.encode`: prompt, output, newline), under its own prompt (S) and under "\n" (S_null).
+- **xscore.** "First 32" means samples 0-31 that have a score and a non-empty output, as the restaurant
+  xscore. The other commands are drawn once per command (`random.Random("20261215:clips-xscore:<domain>:
+  <prompt_id>")`, without replacement) from every other command of the same domain in any problem the
+  command appears in; the empty command is one of them where it shares a problem. 13 mDKG commands have
+  fewer than 15 candidates and take them all. At most 128,928 pairs.
+- **Pool statistics.** `none`: s = S. `chat`: s = S - S_null, so the empty command's own samples have
+  s = 0. H and sigma pool each command's mean and sample variance with uniform weights
+  (`dec_refs.reference_stats`, as restaurant), over the usable samples only, separately per domain.
+- **Pairs.** A CLIPS pair is (h = command, x = output without its leading space), with
+  T = (s - H_d) / sigma_d of its own domain and that domain's clip. Validation is 5% of the samples (a
+  sample's matched and cross pairs together), split with seed 20261215 on `<domain>:<prompt_id>` and the
+  sample index. Nothing is held out by food in CLIPS.
+- **Runs.** `--domains` trains on the union of the named domains' training pairs, shuffled together
+  (proportional sampling), and validates on the union of their validation pairs. The restaurant pairs
+  and every restaurant prediction (human pairs, units, negation set) are made in every run, including
+  `LODO-r`, so restaurant is always evaluated. The label adds `-<domains>`, e.g.
+  `R-mlp chat-augon-20261124-restaurant+mdkg+vh`. `broad` is refused with a CLIPS domain.
+- **student-score.** T-hat of the 2,026 pragmatic keys (each in one domain) and of the 2,068 robustness
+  batches; a batch's original and perturbed outputs are predicted together. Only regression students.
+- **student-swap.** The baseline is the student's own posterior, every instruction of the problem
+  swapped; a robustness unit then swaps its one instruction from the student's key score to the
+  co-batched original and perturbed scores, as Phase 4. Missing keys leave a problem out; the report
+  gives problems used of all. The checks run on every call and stop it if they fail: 8B's own table must
+  reproduce the 8B replay within 1e-12 per problem, 0.6B's within 1e-6 (measured locally: 3e-15 and 5e-15).
+  A test also checks that a student whose T-hat equals 8B's scores gives 8B's Phase 3 P(g_true) and
+  Phase 4 robustness.
+- **sigma.** Oracle: the domain's own sigma under the run's reference. Transferred, for every CLIPS
+  domain the run did not train on: the mean sigma of its training domains, restaurant's being that
+  reference's (`chat` or `none`) sigma from B1. The restaurant-only Part C run is therefore scored on
+  CLIPS with restaurant's sigma as its transferred sigma. H is the domain's own in both (it cancels).

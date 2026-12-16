@@ -229,6 +229,12 @@ def main(argv: list[str] | None = None) -> int:
     student_parser.add_argument("--aug", default="off", choices=["off", "on"], help="week of 15 Dec C2: augmentation")
     student_parser.add_argument("--seed", type=int, default=None, help="training seed (default 20261124)")
     student_parser.add_argument("--refscore", default=None, help="--ref chat: qwen3_base's sim-dec refscore run")
+    student_parser.add_argument("--domains", default=None,
+                                help="week of 15 Dec D2: comma-separated of restaurant, mdkg, vh (default restaurant)")
+    student_parser.add_argument("--clips-samples", default=None,
+                                help="a CLIPS domain: the clips hsample run (default: the newest in results/clips)")
+    student_parser.add_argument("--clips-xscore", default=None,
+                                help="a CLIPS domain: the clips xscore run (default: the newest in results/clips)")
     predict_parser = sub.add_parser("student-predict",
                                     help="week of 15 Dec B2: a trained student's predictions on the negation set; GPU")
     predict_parser.add_argument("--runs", nargs="+", required=True, help="student run folders with checkpoint.pt")
@@ -581,11 +587,20 @@ def _dispatch(args) -> int:
     if args.command == "student-train":
         from robust_likelihood.multiwoz.wk_student import student_train
 
+        domains = args.domains.split(",") if args.domains else None
+        clips_samples = Path(args.clips_samples) if args.clips_samples else None
+        clips_xscore = Path(args.clips_xscore) if args.clips_xscore else None
+        if domains and set(domains) - {"restaurant"}:
+            from robust_likelihood.clips.dec_domains import newest
+
+            clips_samples = clips_samples or newest(root, "hsample")
+            clips_xscore = clips_xscore or newest(root, "xscore")
         summary = student_train(root, args.run, scheme_choice=args.scheme, phase2=Path(args.phase2),
                                 xscore_dir=Path(args.xscore), device=args.device, limit=args.limit,
                                 settings={"eval_every": args.eval_every} if args.eval_every else None,
                                 ref=args.ref, aug=args.aug, seed=args.seed,
-                                refscore=Path(args.refscore) if args.refscore else None)
+                                refscore=Path(args.refscore) if args.refscore else None,
+                                domains=domains, clips_samples=clips_samples, clips_xscore=clips_xscore)
         print(json.dumps(summary, indent=2))
         return 0
     if args.command == "student-predict":

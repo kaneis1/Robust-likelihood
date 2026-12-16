@@ -56,6 +56,29 @@ def main(argv: list[str] | None = None) -> int:
     noplanner_parser = sub.add_parser("noplanner", help="Phase 6: P(g_true) without the planner, against the replays")
     noplanner_parser.add_argument("--models", default=None)
     noplanner_parser.add_argument("--out", default="docs/clips_results")
+    dec_out = str(Path("docs") / "week_dec15_results")
+    hsample_parser = sub.add_parser("hsample", help="week of 15 Dec D1: 64 samples per pragmatic command (GPU)")
+    hsample_parser.add_argument("--model", default="qwen3_8b")
+    hsample_parser.add_argument("--limit", type=int, default=None, help="smoke run: the first N commands per domain")
+    hsample_parser.add_argument("--batch-size", type=int, default=None)
+    hsample_parser.add_argument("--device", default=None)
+    xscore_parser = sub.add_parser("xscore", help="week of 15 Dec D1: cross pairs of the samples (GPU)")
+    xscore_parser.add_argument("--model", default="qwen3_8b")
+    xscore_parser.add_argument("--samples", default=None, help="the hsample run (default: the newest)")
+    xscore_parser.add_argument("--batch-size", type=int, default=None)
+    xscore_parser.add_argument("--device", default=None)
+    stats_parser = sub.add_parser("domain-stats", help="week of 15 Dec D1: H, sigma and clip per domain, pair counts")
+    stats_parser.add_argument("--samples", default=None, help="the hsample run (default: the newest)")
+    stats_parser.add_argument("--xscore", default=None, help="the xscore run (default: the newest)")
+    stats_parser.add_argument("--out", default=dec_out)
+    sscore_parser = sub.add_parser("student-score", help="week of 15 Dec D3: a student's T-hat of every key (GPU)")
+    sscore_parser.add_argument("--runs", nargs="+", required=True, help="student run folders")
+    sscore_parser.add_argument("--device", default=None)
+    swap_parser = sub.add_parser("student-swap", help="week of 15 Dec D3: the students inside CLIPS (CPU)")
+    swap_parser.add_argument("--runs", nargs="+", required=True, help="student run folders with student-score")
+    swap_parser.add_argument("--samples", default=None, help="the hsample run, for runs without CLIPS stats")
+    swap_parser.add_argument("--out", default=dec_out)
+    swap_parser.add_argument("--name", default="metrics_d3")
     report_parser = sub.add_parser("report", help="Phase 5: summary.md, figures and the scorecard")
     report_parser.add_argument("--out", default="docs/clips_results")
     report_parser.add_argument("--no-figures", action="store_true")
@@ -190,6 +213,42 @@ def main(argv: list[str] | None = None) -> int:
                                   "language_only_p_true": block.get("language_only_p_true"),
                                   "minus_language_only": (block.get("minus_language_only") or {}).get("mean")}
                           for model, block in result["models"].items()}, indent=1))
+        return 0
+    if args.command == "hsample":
+        from robust_likelihood.clips.dec_domains import run_hsample
+
+        print(json.dumps(run_hsample(root, args.model, limit=args.limit, device=args.device,
+                                     batch_size=args.batch_size), indent=2))
+        return 0
+    if args.command == "xscore":
+        from robust_likelihood.clips.dec_domains import newest, run_xscore
+
+        samples = Path(args.samples) if args.samples else newest(root, "hsample", args.model)
+        print(json.dumps(run_xscore(root, root / samples, args.model, device=args.device,
+                                    batch_size=args.batch_size), indent=2))
+        return 0
+    if args.command == "domain-stats":
+        from robust_likelihood.clips.dec_domains import run_domain_stats
+
+        print(json.dumps(run_domain_stats(root, samples=Path(args.samples) if args.samples else None,
+                                          xscore=Path(args.xscore) if args.xscore else None,
+                                          out=root / args.out), indent=2))
+        return 0
+    if args.command == "student-score":
+        from robust_likelihood.clips.dec_student import student_score
+
+        print(json.dumps([student_score(root, Path(path), device=args.device) for path in args.runs], indent=2))
+        return 0
+    if args.command == "student-swap":
+        from robust_likelihood.clips.dec_student import run_student_swap
+
+        result = run_student_swap(root, [Path(path) for path in args.runs], root / args.out,
+                                  samples_dir=Path(args.samples) if args.samples else None, name=args.name)
+        print(json.dumps({"validation": {model: block["pass"] for model, block in result["validation"].items()},
+                          "runs": {label: {variant: {domain: block["p_true"]["clips"]["mean"]
+                                                     for domain, block in found.items()}
+                                           for variant, found in run["variants"].items()}
+                                   for label, run in result["runs"].items()}}, indent=1))
         return 0
     if args.command == "report":
         from robust_likelihood.clips.report import run_report

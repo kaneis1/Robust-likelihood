@@ -159,16 +159,12 @@ def write_negation_predictions(run_dir: Path, student, tokenizer, rows: list[dic
     return len(rows)
 
 
-def student_predict(root: Path, run_dir: Path, *, device: str | None = None, derived: Path | None = None,
-                    check_pairs: int = 256, backbone=None, tokenizer=None) -> dict:
-    """Rebuild a trained student from its checkpoint, check it against its own predictions on the first
-    check_pairs human pairs, and predict the negation set (predictions_neg.jsonl)."""
+def rebuild_student(run_dir: Path, *, device: str | None = None, backbone=None, tokenizer=None):
+    """A trained student from its run folder: (student, tokenizer, manifest, pad, device)."""
     import torch
 
-    from robust_likelihood.multiwoz import DERIVED_DIR
-    from robust_likelihood.multiwoz.wk_student import RUNS, build_student, encode, predict
+    from robust_likelihood.multiwoz.wk_student import RUNS, build_student
 
-    derived = derived or root / DERIVED_DIR
     manifest = read_json(run_dir / "manifest.json")
     spec, settings, scheme = RUNS[manifest["run"]], manifest["settings"], manifest["scheme"]
     picked = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
@@ -188,6 +184,20 @@ def student_predict(root: Path, run_dir: Path, *, device: str | None = None, der
     missing, unexpected = student.load_state_dict(state, strict=False)
     if unexpected or any(name.startswith("head.") or name.endswith((".A", ".B")) for name in missing):
         raise ValueError(f"the checkpoint does not fit the student: missing {missing[:5]}, unexpected {unexpected[:5]}")
+    return student, tokenizer, manifest, pad, picked
+
+
+def student_predict(root: Path, run_dir: Path, *, device: str | None = None, derived: Path | None = None,
+                    check_pairs: int = 256, backbone=None, tokenizer=None) -> dict:
+    """Rebuild a trained student from its checkpoint, check it against its own predictions on the first
+    check_pairs human pairs, and predict the negation set (predictions_neg.jsonl)."""
+    from robust_likelihood.multiwoz import DERIVED_DIR
+    from robust_likelihood.multiwoz.wk_student import encode, predict
+
+    derived = derived or root / DERIVED_DIR
+    student, tokenizer, manifest, pad, picked = rebuild_student(run_dir, device=device, backbone=backbone,
+                                                                tokenizer=tokenizer)
+    settings = manifest["settings"]
     saved = [row for row in read_jsonl(run_dir / "predictions.jsonl") if row["set"] == "human"][:check_pairs]
     from robust_likelihood.multiwoz.wk_student import evaluation_rows
 
