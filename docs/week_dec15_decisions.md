@@ -245,6 +245,17 @@ analysis can be audited.
   `clips hsample` (1343929) and `clips xscore` (1343930, after hsample) were submitted at STOP 2, not after
   STOP 3, because neither depends on section 5.3's choice; a 2-command-per-domain hsample smoke (1343928) runs
   first as a check. Part D's training runs still wait for STOP 3.
+- **The hsample smoke found a bug** (1343928 failed after 43 s, before any sample). `run_hsample` set the newline
+  stop string on the model's own generation config before `sampling_is_exact`, and generate fills a probe's
+  unset fields from that config; a stop string needs the tokenizer, which the check does not pass. Fixed in
+  `29cc4f1` as Phase 2 does it (the check runs with the same sampling without the stop, then the stop is set);
+  a test now runs the real check with stop strings on. The cluster moved to `29cc4f1` while 1343917 had
+  finished and 1343918-1343920 ran; the change touches only `clips/dec_domains.py`, which the Part C runs do
+  not import, so their training is the same whichever commit their manifests name. A second smoke (1344224)
+  runs before the full hsample (1343929 now waits for it to succeed).
+- **Queue.** The cluster's QOS allows 2 GPUs per user at once, so the jobs run two at a time; the queued
+  Part C runs were given nice 10 so the CLIPS smoke goes first. The GPUs are an H100 NVL MIG 3g.47gb slice or
+  a shared whole H100 NVL. The first run (none, aug off, 20261124) took 38 min on a MIG slice.
 
 ## Part D interpretations (fixed before any result)
 
