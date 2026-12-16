@@ -332,3 +332,83 @@ def test_student_predict_reloads_the_checkpoint_and_predicts_the_negation_set(tm
     rows = read_jsonl(run / "predictions_neg.jsonl")
     assert len(rows) == report["negation_predicted"] == 6584 and all(row["set"] == "negation" for row in rows)
     assert {"unit_id", "variant", "hyp", "output"} <= set(rows[0])
+
+
+def test_dec_report_joins_the_parts_and_scores_part_d(tmp_path):
+    import shutil
+
+    pytest.importorskip("matplotlib")
+    from robust_likelihood.multiwoz.dec_grid import cells
+    from robust_likelihood.multiwoz.dec_report import run_dec_report, run_role
+    from robust_likelihood.storage import read_json, repo_root, write_json
+
+    out = tmp_path / "docs" / "week_dec15_results"
+    out.mkdir(parents=True)
+    for name in ("metrics_a1.json", "metrics_a2.json", "metrics_b.json", "metrics_c1.json"):
+        source = repo_root() / "docs" / "week_dec15_results" / name
+        if not source.exists():
+            pytest.skip(f"{name} not in the results folder")
+        shutil.copy(source, out / name)
+
+    def block(ref, aug, seed, typo1, rho):
+        scores = {"all": {"size_kept": {"named": 1.1}, "contra_log_bf": 6.0, "mean_log_p_goal": {"mean": -1.3}},
+                  "robustness": {"kinds": {"para1": {"argmax_flip": {"mean": 0.02}}},
+                                 "posterior_hrewrite": {"argmax_flip_rate": {"mean": 0.07}}},
+                  "part_a": {kind: {"argmax_flip": {"mean": typo1 if kind == "typo1" else 0.03}}
+                             for kind in ("typo1", "typo2", "fill2")}}
+        negation = read_json(out / "metrics_b.json")["negation"]["student R-mlp"]
+        return {"setup": {"ref": ref, "augmentation": {"aug": aug}, "seed": seed}, "agreement": {"all": {"spearman": rho}},
+                "forms": {"cont": scores}, "negation": {"cont": negation}}
+
+    students = {}
+    for ref in ("none", "broad", "chat"):
+        for aug in ("off", "on"):
+            for seed in (20261124, 20261216):
+                key = "R-mlp" if (ref, aug, seed) == ("broad", "off", 20261124) else f"R-mlp {ref}-aug{aug}-{seed}"
+                students[key] = block(ref, aug, seed, 0.05 + (0.003 if seed == 20261216 else 0.0), 0.94)
+    base = "R-mlp none-augon-20261124"
+    roles = {"": ("restaurant-only", 0.94), "-restaurant+mdkg+vh": ("ALL", 0.935), "-mdkg+vh": ("LODO-r", 0.42),
+             "-restaurant+vh": ("LODO-m", 0.93), "-restaurant+mdkg": ("LODO-v", 0.93)}
+    for suffix, (_, rho) in roles.items():
+        if suffix:
+            students[base + suffix] = block("none", "on", 20261124, 0.05, rho)
+    write_json(out / "metrics_c3.json", {"students": students})
+    write_json(out / "metrics_c.json", {"cells": cells({"students": {key: value for key, value in students.items()
+                                                                       if key.count("-") <= 2}}),
+                                        "missing_cells": [], "predictions": []})
+
+    def clips(p_mdkg, p_vh, flip):
+        mean = lambda value: {"mean": value, "ci95": [value - 0.1, value + 0.1]}
+        return {domain: {"p_true": {"clips": mean(p), "language_only": mean(p - 0.2)},
+                         "goal_correlation": {"r": 0.82} if domain == "mdkg" else None,
+                         "robustness": {kind: {"argmax_flip": {"rate": flip}} for kind in ("para1", "typo1", "fill1")}}
+                for domain, p in (("mdkg", p_mdkg), ("vh", p_vh))}
+
+    runs = {}
+    for suffix, (role, _) in roles.items():
+        oracle = clips(0.65, 0.62, 0.05)
+        transferred = clips(0.58, 0.48, 0.05) if role in ("LODO-m", "LODO-v", "restaurant-only") else None
+        runs[base + suffix] = {"run_dir": "x", "sigma": {},
+                               "variants": {"oracle": oracle, **({"transferred": transferred} if transferred else {})}}
+    write_json(out / "metrics_d3.json", {"validation": {}, "runs": runs})
+    phase = tmp_path / "docs" / "clips_results"
+    phase.mkdir(parents=True)
+    write_json(phase / "metrics_phase3.json", {"models": {model: {
+        domain: {method: {"p_true": {"mean": value, "ci95": [value - 0.1, value + 0.1]},
+                          **({"goal_correlation": {"r": 0.83}} if domain == "mdkg" else {})}
+                 for method, value in (("clips", 0.66 if domain == "mdkg" else 0.63), ("language_only", 0.47))}
+        for domain in ("mdkg", "vh")} for model in ("qwen3_8b", "qwen3_0p6b")}})
+    write_json(phase / "metrics_phase4.json", {"models": {"qwen3_8b": {
+        domain: {kind: {"argmax_flip": {"rate": 0.06}} for kind in ("para1", "typo1", "fill1")}
+        for domain in ("mdkg", "vh")}}})
+
+    assert [run_role(base + suffix) for suffix in roles] == [role for role, _ in roles.values()]
+    result = run_dec_report(tmp_path, out)
+    verdicts = {row["id"]: row["pass"] for row in result["part_d_predictions"]}
+    # P-D3 fails: LODO-v's transferred VH P(g_true) is 0.48 < 0.50. P-D4 fails: LODO-r's Spearman is 0.42.
+    assert verdicts == {"P-D1": True, "P-D2": True, "P-D3": False, "P-D4": False, "P-D5": True}
+    for stem in ("fig1_bin_width", "fig2_outliers", "fig3_negation", "fig4_grid", "fig5_clips"):
+        assert all((out / f"{stem}.{suffix}").exists() for suffix in ("png", "pdf", "csv"))
+    summary = (out / "summary.md").read_text(encoding="utf-8")
+    for needle in ("## Part A", "## Part B", "## Part C", "## Part D", "| P-D3 |", "| P-B4 |", "LODO-m"):
+        assert needle in summary

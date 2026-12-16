@@ -224,6 +224,23 @@ analysis can be audited.
   want thai food" and +5.5 with "Anything but thai food, please". Naming the value raises B+X; the
   negation removes only part of that. On a price unit (SNG01184, "Nothing cheap, please") B+cheap falls.
 
+## STOP 2 (16 Dec)
+
+- **Step time** (job 1343806, `R-mlp --ref none --aug on --seed 20261216 --limit 6400 --eval-every 150`, a whole
+  H100 NVL; my chat smoke shared the GPU for the last part of it). Validation logs at step 150: 65.8 s, step 200:
+  125.7 s, training 146.7 s, so one pass over the 13,321 augmented validation pairs takes 21.0 s (the time after
+  the step-200 log). With the plain validation pass about as long (prediction runs at 759 pairs/s), steps take
+  0.30-0.36 s with augmentation, against 0.22 s last week without it (from that run's curve: 236 s per 1,000
+  steps and one 16 s validation). Augmentation tokenizes about 32 variant pairs per step on the main thread.
+  Prediction and the negation set after training: 2.5 min.
+- **Projection for one full run** (8,314 steps, 9 evaluations of two passes): about 55 min with augmentation and
+  40 min without, on a whole H100; a MIG 3g.47gb slice is slower. The 11 runs: about 9 GPU-hours, against
+  the plan's 6.5.
+- **The chat path** (job 1343807, `--ref chat --refscore 20261216T051402Z-simdec-qwen3_base-F --limit 640`): the
+  run's scheme carries chat's H = -9.917, sigma = 6.034 and clip [-2.613, 2.213], equal to `metrics_b.json`; no
+  sample lacks a chat score (29,513 usable, as without a reference). Both smoke runs wrote the 101,967
+  predictions and the 6,584 negation rows (Appendix A).
+
 ## Part D interpretations (fixed before any result)
 
 - **Commands.** The prompts of `pairs.jsonl`'s pragmatic keys: 48 mDKG and 223 VH, each count including

@@ -268,6 +268,9 @@ def main(argv: list[str] | None = None) -> int:
     grid_parser = sub.add_parser("dec-grid", help="week of 15 Dec C3: the R-mlp grid from student-eval --negation")
     grid_parser.add_argument("--metrics", default=str(Path("docs") / "week_dec15_results" / "metrics_c3.json"))
     grid_parser.add_argument("--out", default=dec_out)
+    dec_report_parser = sub.add_parser("dec-report", help="week of 15 Dec: summary.md, five figures and the scorecard")
+    dec_report_parser.add_argument("--out", default=dec_out)
+    dec_report_parser.add_argument("--no-figures", action="store_true")
     aug_parser = sub.add_parser("aug-build", help="week of 15 Dec C1: count the training variants (CPU)")
     aug_parser.add_argument("--phase2", default=None, help="qwen3_base's Phase 2 run (default: found in results/multiwoz)")
     aug_parser.add_argument("--out", default=dec_out)
@@ -646,6 +649,11 @@ def _dispatch(args) -> int:
         from robust_likelihood.multiwoz.dec_grid import run_dec_grid
 
         print(json.dumps(run_dec_grid(root, metrics=root / args.metrics, out=root / args.out), indent=2))
+        return 0
+    if args.command == "dec-report":
+        from robust_likelihood.multiwoz.dec_report import run_dec_report
+
+        print(json.dumps(run_dec_report(root, root / args.out, figures=not args.no_figures), indent=2))
         return 0
     if args.command in ("aug-build", "aug-para"):
         from robust_likelihood.multiwoz.sim_analyze import discover
