@@ -340,3 +340,26 @@ analysis can be audited.
     restaurant variants are not filtered this way (C1, frozen).
   - Without `data/clips/derived/aug_para.jsonl`, a CLIPS run with aug = on stops rather than train on
     the other four kinds only.
+
+## Part D1 results (16 Dec)
+
+- **hsample** (job 1343929, `20261216T100752Z-hsample-qwen3_8b`, commit 29cc4f1): 23.6 min, 814 s of it
+  sampling; `sampling_is_exact` true. mDKG 48 commands, 3,072 samples, 3,066 ended, 3,063 usable (3 empty);
+  VH 223 commands, 14,272 samples, 14,247 ended, 14,242 usable (5 empty).
+- **xscore** (job 1343930, `20261216T103141Z-xscore-qwen3_8b`): 69 min on an H100 NVL MIG 3g.47gb slice at
+  batch 32. Its log has 20 CUDA allocator "allocation failed with OOM" warnings; each was retried after the
+  cache was freed, no error was raised and the job completed. 128,733 pairs (mDKG 21,828, VH 106,905),
+  none over 64 tokens. They are 195 short of the 128,928 bound because 9 commands (1 mDKG, 8 VH) have
+  fewer than 32 usable samples among samples 0-31, which "first 32" (as fixed above) does not top up.
+  13 mDKG commands have fewer than 15 other commands (10 at least), as expected; every VH command has 15.
+- **domain-stats** (`metrics_d1.json`, run locally on copies of both runs): Appendix A matches. Commands
+  48 / 223; commands per problem 10.0 / 21 (mDKG over 30 problems), 57.12 / 92 (VH over 25).
+
+  | Domain | none: H, sigma | chat: H, sigma | chat clip | var ratio chat / none |
+  |---|---|---|---|---|
+  | mDKG | 12.68, 12.03 | -41.65, 9.75 | [-2.03, 4.27] | 0.66 |
+  | VH | 11.61, 10.34 | -37.33, 7.50 | [-2.45, 4.17] | 0.53 |
+
+  The empty command removes far less of the score's variance in CLIPS than the chat reference does in
+  restaurant (ratio 0.094 there). Pairs (the same for both references; no sample lacks S_null): mDKG
+  2,895 / 168 matched and 20,591 / 1,237 cross (train / val), VH 13,514 / 728 and 101,580 / 5,325.

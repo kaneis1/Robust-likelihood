@@ -1,0 +1,10 @@
+{
+  "finished_at": "2026-12-16T11:41:43Z",
+  "git": {
+    "commit": "5aca99474ef40125288445cd6819af2b499c2a0f",
+    "dirty": false
+  },
+  "kind": "clips-domain-stats",
+  "samples": "results/clips/20261216T100752Z-hsample-qwen3_8b",
+  "xscore": "results/clips/20261216T103141Z-xscore-qwen3_8b"
+}
