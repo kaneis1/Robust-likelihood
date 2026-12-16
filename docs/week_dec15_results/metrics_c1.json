@@ -1,0 +1,153 @@
+{
+  "bank_overlap": {
+    "clips.perturb": [],
+    "multiwoz.perturb": []
+  },
+  "examples": [
+    {
+      "sample": 47,
+      "text": "The user wants to find a moderately priced restaurant serving kosher food in the centre of town.",
+      "variants": {
+        "fill1": "I'm after a restaurant with moderate pricing and that serves kosher in the centre please. Bye for now.",
+        "fill2": "Hello again. I'm after a restaurant with moderate pricing and that serves kosher in the centre please. Many thanks.",
+        "para": "I'm looking for a restaurant with moderate prices that serves kosher food in the center please.",
+        "typo1": "I'm after a restaurant with moderate pricing and that serves kosheer in the centre please.",
+        "typo2": "I'm after a restaurant with mooderate pricing and that serves kosher in the cente please."
+      },
+      "x": "I'm after a restaurant with moderate pricing and that serves kosher in the centre please."
+    },
+    {
+      "sample": 40,
+      "text": "The user wants to find a restaurant serving british food in the centre of town.",
+      "variants": {
+        "fill1": "Any availability for a British food restaurant please? Bye for now.",
+        "fill2": "Okay, so. Any availability for a British food restaurant please? Much appreciated.",
+        "typo1": "Any availability for a British foood restaurant please?",
+        "typo2": "Any availabliity for a British food restaurwnt please?"
+      },
+      "x": "Any availability for a British food restaurant please?"
+    },
+    {
+      "sample": 38,
+      "text": "The user wants to find a restaurant serving eritrean food in the centre of town.",
+      "variants": {
+        "fill1": "Okay, so. Yes, I'd value your help in finding something with Eritrean food in the center.",
+        "fill2": "Morning! Yes, I'd value your help in finding something with Eritrean food in the center. Many thanks.",
+        "typo1": "Yfs, I'd value your help in finding something with Eritrean food in the center.",
+        "typo2": "Yes, I'd value your help in finding sommething with Erittrean food in the center."
+      },
+      "x": "Yes, I'd value your help in finding something with Eritrean food in the center."
+    },
+    {
+      "sample": 13,
+      "text": "The user wants to find a restaurant serving french food.",
+      "variants": {
+        "fill1": "Hello again. Hi. Looking for a french restaurant.",
+        "fill2": "Hello again. Hi. Looking for a french restaurant. Many thanks.",
+        "para": "Hi. Looking for a French restaurant.",
+        "typo1": "Hi. Looknig for a french restaurant.",
+        "typo2": "Hi. Loking for a frencch restaurant."
+      },
+      "x": "Hi. Looking for a french restaurant."
+    },
+    {
+      "sample": 25,
+      "text": "The user wants to find a restaurant serving portuguese food.",
+      "variants": {
+        "fill1": "Hi. I'm looking fr a place to eat. I'd like portuguese food. Can you recommend? Bye for now.",
+        "fill2": "Okay, so. Hi. I'm looking fr a place to eat. I'd like portuguese food. Can you recommend? Many thanks.",
+        "para": "Hi. I'm looking for a place to eat. I'd like Portuguese food. Can you recommend?",
+        "typo1": "Hi. I'm lookjng fr a place to eat. I'd like portuguese food. Can you recommend?",
+        "typo2": "Hi. I'm looking fr a place to eat. I'd like portuguese fod. Czn you recommend?"
+      },
+      "x": "Hi. I'm looking fr a place to eat. I'd like portuguese food. Can you recommend?"
+    },
+    {
+      "sample": 49,
+      "text": "The user wants to find an expensive restaurant serving mexican food.",
+      "variants": {
+        "fill1": "Morning! Could you help me find an expensive restaurant that serves mexican food?",
+        "fill2": "Hello again. Could you help me find an expensive restaurant that serves mexican food? Thanks a lot.",
+        "para": "could you help me find an expensive restaurant that serves mexican food?",
+        "typo1": "Could you help me find an expensive restauramt that serves mexican food?",
+        "typo2": "Could you help me find an expensive restaurant that serves mexiican fkod?"
+      },
+      "x": "Could you help me find an expensive restaurant that serves mexican food?"
+    },
+    {
+      "sample": 40,
+      "text": "The user wants to find an expensive restaurant serving thai food. The user has no preference about the area.",
+      "variants": {
+        "fill1": "Let me think. I'm looking for good thai food. Expensive, but ok with location.",
+        "fill2": "Morning! I'm looking for good thai food. Expensive, but ok with location. Thanks a lot.",
+        "para": "I'm looking for good Thai food. Expensive, but okay with the location.",
+        "typo1": "I'm looking for goood thai food. Expensive, but ok with location.",
+        "typo2": "I'm looking for glod tahi food. Expensive, but ok with location."
+      },
+      "x": "I'm looking for good thai food. Expensive, but ok with location."
+    },
+    {
+      "sample": 20,
+      "text": "The user wants to find an expensive restaurant serving turkish food.",
+      "variants": {
+        "fill1": "Will a Turkish place work for you? Bye for now.",
+        "fill2": "Hello again. Will a Turkish place work for you? Much appreciated.",
+        "typo1": "Wiill a Turkish place work for you?",
+        "typo2": "Will a Turkish pkace work for yoou?"
+      },
+      "x": "Will a Turkish place work for you?"
+    }
+  ],
+  "filler_bank": [
+    "Bye for now.",
+    "Hello again.",
+    "Hoping you can help.",
+    "Let me think.",
+    "Many thanks.",
+    "Morning!",
+    "Much appreciated.",
+    "Okay, so.",
+    "One more thing.",
+    "Talk soon.",
+    "Thanks a lot.",
+    "That's all for now."
+  ],
+  "paraphrases_loaded": 22848,
+  "regex_slots_changed": {
+    "fill1": 0,
+    "fill2": 0,
+    "typo1": 5666,
+    "typo2": 10379
+  },
+  "typo_ops": {
+    "typo1:delete": 4793,
+    "typo1:double": 9949,
+    "typo1:neighbour": 9942,
+    "typo1:swap": 4771,
+    "typo2:delete": 9526,
+    "typo2:double": 19801,
+    "typo2:neighbour": 19699,
+    "typo2:swap": 9616
+  },
+  "usable_samples": 29513,
+  "variant_share": {
+    "fill1": 1.0,
+    "fill2": 1.0,
+    "para": 0.7741673160979907,
+    "typo1": 0.9980347643411378,
+    "typo2": 0.9934943923016976
+  },
+  "variants": {
+    "fill1": 29513,
+    "fill2": 29513,
+    "para": 22848,
+    "typo1": 29455,
+    "typo2": 29321
+  },
+  "variants_per_sample": {
+    "2": 42,
+    "3": 106,
+    "4": 6577,
+    "5": 22788
+  }
+}

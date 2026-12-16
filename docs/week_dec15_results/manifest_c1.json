@@ -1,0 +1,49 @@
+{
+  "config": {
+    "fillers": {
+      "closings": [
+        "Bye for now.",
+        "That's all for now.",
+        "Talk soon."
+      ],
+      "leadins": [
+        "Hoping you can help.",
+        "One more thing.",
+        "Let me think."
+      ],
+      "openers": [
+        "Morning!",
+        "Hello again.",
+        "Okay, so."
+      ],
+      "thanks": [
+        "Much appreciated.",
+        "Thanks a lot.",
+        "Many thanks."
+      ]
+    },
+    "paraphrase_prompt": "Rewrite this message so it means exactly the same thing, the way a real user might type it. Keep every detail and every statement of no preference, and add nothing. Reply with the rewritten text only.\n\n{x}",
+    "paraphrase_sampling": {
+      "max_new_tokens": 96,
+      "repetition_penalty": 1.0,
+      "temperature": 0.7,
+      "top_k": 0,
+      "top_p": 1.0
+    },
+    "paraphraser": "qwen25_inst",
+    "probability": 0.5,
+    "typo_doses": {
+      "typo1": 1,
+      "typo2": 2
+    }
+  },
+  "elapsed_seconds": 8.8,
+  "finished_at": "2026-12-16T05:35:59Z",
+  "git": {
+    "commit": "1d2c829c3a4890bb6402d2e7be7d451aee345cad",
+    "dirty": true
+  },
+  "kind": "aug-build",
+  "phase2": "results/multiwoz/20261113T171734Z-sim-qwen3_base-F",
+  "seed": 20261215
+}
