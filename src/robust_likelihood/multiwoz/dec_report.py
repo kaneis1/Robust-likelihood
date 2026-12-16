@@ -251,13 +251,13 @@ def figure_grid(plt, grid: dict | None, out: Path) -> list[Path]:
             rows.append({"cell": cell, "metric": metric, "mean": mean, "low": min(values), "high": max(values),
                          "seeds": len(values)})
         if rate:
-            ax.xaxis.set_major_formatter(plt.FuncFormatter(lambda value, _: f"{100 * value:.0f}%"))
+            ax.xaxis.set_major_formatter(plt.FuncFormatter(lambda value, _: f"{100 * value:.1f}%"))
         else:
             ax.axvline(1.0, color=INK["muted"], linewidth=0.9, linestyle=DASHED)
         ax.set_title(title, fontsize=9, color=INK["primary"])
         ax.grid(axis="y", visible=False)
     axes[0].set_yticks(positions)
-    axes[0].set_yticklabels([f"reference {cell.split('|')[0]}" for cell in cells], fontsize=8)
+    axes[0].set_yticklabels([f"{cell.split('|')[0]}, aug {cell.split('|')[1]}" for cell in cells], fontsize=8)
     handles, names = axes[0].get_legend_handles_labels()
     unique = dict(zip(names, handles))
     figure.legend(unique.values(), unique.keys(), loc="lower center", ncol=2, fontsize=8, frameon=False,

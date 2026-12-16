@@ -257,6 +257,23 @@ analysis can be audited.
   Part C runs were given nice 10 so the CLIPS smoke goes first. The GPUs are an H100 NVL MIG 3g.47gb slice or
   a shared whole H100 NVL. The first run (none, aug off, 20261124) took 38 min on a MIG slice.
 
+## Part C results and STOP 3 (16 Dec)
+
+- **The 11 runs** all completed (37-52 min each). `student-eval --negation data/multiwoz/derived/neg_units.jsonl
+  --name metrics_c3` ran on last week's three runs and the 11 (14 in all), with last week's `--phase2` folders
+  and Jev run. It reads `metrics_abc.json` from its output folder, so it wrote to a scratch folder holding a
+  copy of `docs/week_nov24_results/metrics_abc.json`, and `metrics_c3.json` and `manifest_c3.json` were copied
+  here (no second copy of `metrics_abc.json` in this folder). `dec-grid` then wrote `metrics_c.json`.
+- **Section 5.3** (as fixed above): the four none and chat cells all pass the three checks. Scores (mean flip
+  over para1, typo1, fill2): chat+on 1.93% (spread 1.29 points), chat+off 2.00%, none+on 2.71%, none+off
+  2.79%. The floor against chat+on is at least its 1.29-point spread, so all four tie; aug on, then none:
+  **Part D's configuration is R-mlp, reference none, augmentation on** (cent1B:6bins edges).
+- **Part D's seed** (not set by the plan): 20261124, so `ALL` and the LODO runs compare with the Part C run
+  of the same configuration and seed (`R-mlp none-augon-20261124`), the restaurant-only reference.
+- **Part D needs CLIPS paraphrases** (aug on): `clips aug-para` on the full hsample run, before training.
+- **Negations under the chosen configuration**: none+on respects negation in 13% of units, against 23% for
+  broad+off (P-C5 fails). Recorded here because it is the configuration Part D carries forward.
+
 ## Part D interpretations (fixed before any result)
 
 - **Section 5.3's rule, as code** (`dec_grid.part_d_config`, written into `metrics_c.json` by `dec-grid`; fixed
