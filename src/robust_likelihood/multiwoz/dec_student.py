@@ -89,8 +89,9 @@ def ref_human_targets(inputs, scheme: dict, human_ref: dict | None) -> dict[tupl
 # ---------------------------------------------------------------- augmentation
 
 
-def pair_variants(pairs: list[dict], augmenter) -> dict[str, list[str]]:
-    """sample key -> the texts of its valid variants, in dec_augment.KINDS order."""
+def pair_variants(pairs: list[dict], augmenter, excluded: set[str] | None = None) -> dict[str, list[str]]:
+    """sample key -> the texts of its valid variants, in dec_augment.KINDS order; a variant whose text is in
+    excluded (Part D: the CLIPS test units) is left out."""
     from robust_likelihood.multiwoz.dec_augment import KINDS, sample_key
 
     found = {}
@@ -98,7 +99,8 @@ def pair_variants(pairs: list[dict], augmenter) -> dict[str, list[str]]:
         key = sample_key(pair["text_from"], pair["sample"])
         if key not in found:
             variants = augmenter.of(pair["x"], pair["text_from"], pair["sample"])
-            found[key] = [variants[kind] for kind in KINDS if kind in variants]
+            found[key] = [variants[kind] for kind in KINDS if kind in variants
+                          and not (excluded and variants[kind].strip() in excluded)]
     return found
 
 

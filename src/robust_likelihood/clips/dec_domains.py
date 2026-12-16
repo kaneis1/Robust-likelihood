@@ -355,6 +355,54 @@ def clips_pairs(samples: list[dict], xscore: list[dict], schemes: dict[str, dict
     return pairs, counts
 
 
+# ---------------------------------------------------------------- augmentation (if section 5.3 picks aug=on)
+
+
+def unit_rewrites(root: Path) -> set[str]:
+    """The CLIPS test units' perturbed texts (perturbations.jsonl): no training variant may be one."""
+    return {unit["rewrite"].strip() for unit in read_jsonl(root / DERIVED / "perturbations.jsonl")
+            if unit.get("rewrite")}
+
+
+def paraphrase_check(protected: frozenset[str], excluded: set[str]):
+    """C1's paraphrase check with clips.perturb's protected words in place of the restaurant slot tuple."""
+    from robust_likelihood.clips.perturb import protected_tokens
+
+    def check(x: str, para: str) -> str | None:
+        if not para.strip():
+            return "empty"
+        if para.strip() == x.strip():
+            return "same"
+        if protected_tokens(para, protected) != protected_tokens(x, protected):
+            return "protected"
+        if para.strip() in excluded:
+            return "test_unit"
+        return None
+
+    return check
+
+
+def run_clips_aug_para(root: Path, samples_dir: Path, model_key: str = "qwen25_inst", *, limit: int | None = None,
+                       batch_size: int = 128, device: str | None = None, model=None, tokenizer=None,
+                       now: datetime | None = None, protected: frozenset[str] | None = None,
+                       results_root: Path | None = None) -> dict:
+    """C1's paraphraser on every usable CLIPS sample (sorted by domain, command, sample); the kept ones go to
+    data/clips/derived/aug_para.jsonl (not for a smoke run with limit)."""
+    from robust_likelihood.clips.perturb import protected_set
+    from robust_likelihood.multiwoz.dec_augment import paraphrase_rows
+
+    rows = sorted((f"{row['domain']}:{row['prompt_id']}", row["sample"], row["output"].strip())
+                  for row in read_jsonl(samples_dir / "samples.jsonl") if usable(row))
+    if limit:
+        rows = rows[:limit]
+    protected = protected or protected_set(root / "external" / "CLIPS.jl")
+    return paraphrase_rows(root, model_key=model_key, rows=rows, check=paraphrase_check(protected, unit_rewrites(root)),
+                           seed_label="clips-aug-para", run_root=results_root or root / RESULTS,
+                           out_file=None if limit else root / DERIVED / "aug_para.jsonl", smoke=bool(limit),
+                           batch_size=batch_size, device=device, model=model, tokenizer=tokenizer, now=now,
+                           extra={"samples_dir": samples_dir.as_posix(), "check": "clips.perturb protected words"})
+
+
 def appendix_counts(rows: list[dict]) -> dict:
     """Appendix A's CLIPS counts: commands per domain and per problem."""
     import statistics

@@ -362,7 +362,20 @@ def student_train(
         def encode_pair(h: str, x: str) -> list[int]:
             return encode(tokenizer, h, x, settings["max_tokens"])
 
-        variants = pair_variants(train + val, augmenter)
+        excluded = None
+        if clips_domains:
+            from robust_likelihood.clips.dec_domains import DERIVED as CLIPS_DERIVED
+            from robust_likelihood.clips.dec_domains import unit_rewrites
+            from robust_likelihood.multiwoz.dec_augment import load_paraphrases
+
+            clips_para = load_paraphrases(root / CLIPS_DERIVED)
+            if aug == "on" and not clips_para and not limit:
+                raise ValueError("aug = on with a CLIPS domain needs data/clips/derived/aug_para.jsonl "
+                                 "(clips aug-para)")
+            augmenter.paraphrases.update(clips_para)
+            excluded = unit_rewrites(root)
+            augmentation["clips_paraphrases"] = len(clips_para)
+        variants = pair_variants(train + val, augmenter, excluded)
         val_aug = augmented_validation(val, variants, encode_pair, settings["seed"])
         if aug == "on":
             augment = make_augment(variants, encode_pair, float(augmenter.config["probability"]))

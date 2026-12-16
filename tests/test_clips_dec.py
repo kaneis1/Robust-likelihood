@@ -248,3 +248,53 @@ def test_the_swap_reproduces_the_replays_and_a_student_that_is_the_8b_model(tmp_
             assert ours["argmax_flip"]["rate"] == pytest.approx(theirs[kind]["argmax_flip"]["rate"], abs=1e-12)
             assert ours["abs_delta_p_true"]["median"] == pytest.approx(theirs[kind]["abs_delta_p_true"]["median"],
                                                                        abs=1e-9)
+
+
+def test_clips_paraphrases_keep_the_protected_words_and_skip_the_test_units():
+    from robust_likelihood.clips.dec_domains import paraphrase_check
+    from robust_likelihood.multiwoz.dec_student import pair_variants
+
+    check = paraphrase_check(frozenset({"red", "key", "me", "you", "two"}), {"Can you pass me the red key? Thanks!"})
+    assert check("Pass me the red key.", "Hand me the red key.") is None
+    assert check("Pass me the red key.", " Pass me the red key. ") == "same"
+    assert check("Pass me the red key.", "Hand me the key.") == "protected"
+    assert check("Pass me the red key.", "Could you hand me the red key?") == "protected"
+    assert check("Pass me the red key.", " ") == "empty"
+    assert check("Could you pass me the red key?", "Can you pass me the red key? Thanks!") == "test_unit"
+
+    class Fixed:
+        def of(self, x, text, sample):
+            return {"typo1": "Can you pass me the red key? Thanks!", "fill2": "Hi. " + x}
+
+    pairs = [{"text_from": "mdkg:p", "sample": 0, "x": "Can you pass me the red key?"}]
+    assert pair_variants(pairs, Fixed()) == {"mdkg:p\x1f0": ["Can you pass me the red key? Thanks!",
+                                                             "Hi. Can you pass me the red key?"]}
+    assert pair_variants(pairs, Fixed(), {"Can you pass me the red key? Thanks!"}) == \
+        {"mdkg:p\x1f0": ["Hi. Can you pass me the red key?"]}
+
+
+def test_clips_aug_para_on_a_tiny_model(tmp_path: Path):
+    torch = pytest.importorskip("torch")
+    transformers = pytest.importorskip("transformers")
+    from robust_likelihood.clips.dec_domains import run_clips_aug_para
+    from robust_likelihood.storage import read_json
+    from test_multiwoz_sim_score import TinyTokenizer
+
+    samples = [{"domain": "vh", "prompt_id": f"p{n % 2}", "command": "(grab you plate1)", "sample": n,
+                "output": f" Get me a plate {n}", "ended": True, "S": 10.0, "S_null": 12.0} for n in range(5)]
+    samples.append({"domain": "vh", "prompt_id": "p0", "command": "(grab you plate1)", "sample": 9, "output": " x",
+                    "ended": False, "S": None, "S_null": None})
+    write_jsonl(tmp_path / "hs" / "samples.jsonl", samples)
+    torch.manual_seed(0)
+    model = transformers.GPT2LMHeadModel(transformers.GPT2Config(
+        vocab_size=48, n_positions=1024, n_embd=16, n_layer=1, n_head=2)).eval()
+    summary = run_clips_aug_para(repo_root(), tmp_path / "hs", limit=4, batch_size=2, model=model,
+                                 tokenizer=TinyTokenizer(), protected=frozenset({"plate", "me"}),
+                                 results_root=tmp_path / "runs")
+    run = Path(summary["run_dir"])
+    rows = read_jsonl(run / "paraphrases.jsonl")
+    assert [(row["text"], row["sample"]) for row in rows] == [("vh:p0", 0), ("vh:p0", 2), ("vh:p0", 4), ("vh:p1", 1)]
+    assert rows[0]["x"] == "Get me a plate 0" and summary["sampling_is_tempered"]
+    manifest = read_json(run / "manifest.json")
+    assert "clips-aug-para" in manifest["seed_rule"] and manifest["check"] == "clips.perturb protected words"
+    assert not (repo_root() / "data" / "clips" / "derived" / "aug_para.jsonl").exists()

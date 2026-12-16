@@ -209,6 +209,10 @@ analysis can be audited.
   is not defined, so every Part C run would have stopped at its first line. The Part C test trained
   through `train_student` directly and missed it. Fixed (it comes from `dec_augment`), and a test now runs
   `student_train` end to end on a tiny backbone with the real Phase 2 samples.
+- **Paraphrases, full run** (job 1343416, qwen25_inst, H100 MIG 3g.47gb, 13 min, 39.6 samples/s): of the
+  29,513 samples 22,848 kept (77.4%), 4,847 identical to x, 1,818 with another slot tuple, 0 empty, none
+  cut at 96 tokens; every step's scores equal logits / 0.7. `aug-build` on them (`metrics_c1.json`):
+  valid variants per sample 5 for 22,788 samples, 4 for 6,577, 3 for 106, 2 for 42.
 
 ## Part D interpretations (fixed before any result)
 
@@ -252,3 +256,19 @@ analysis can be audited.
   domain the run did not train on: the mean sigma of its training domains, restaurant's being that
   reference's (`chat` or `none`) sigma from B1. The restaurant-only Part C run is therefore scored on
   CLIPS with restaurant's sigma as its transferred sigma. H is the domain's own in both (it cancels).
+- **Augmentation with a CLIPS domain** (used only if section 5.3 picks aug = on). C1's five kinds, with
+  C1's own code, applied to the CLIPS training x too:
+  - typo1, typo2 and fill1, fill2 exactly as C1 (the same `Augmenter`, its seed on `<domain>:<prompt_id>`
+    and the sample).
+  - Paraphrases: `clips aug-para` runs C1's paraphraser (same model, prompt, temperature and batching) on
+    every usable CLIPS sample, sorted by domain, command and sample, each batch seeded
+    `text_seed(20261215, "clips-aug-para:<batch>")`. They go to `data/clips/derived/aug_para.jsonl`.
+  - The keep rule: C1's slot-tuple check has no CLIPS meaning, so its place is taken by the check
+    `clips.perturb` uses for its test units: the paraphrase keeps the same protected words, as a
+    multiset (colours, objects, number words and digits, pronouns, negations). Non-empty and not
+    identical to x, as in C1.
+  - No variant of any kind may be the text of a CLIPS test unit (`perturbations.jsonl` rewrite); such a
+    variant is left out, and a paraphrase is refused for the same reason (reason `test_unit`). The
+    restaurant variants are not filtered this way (C1, frozen).
+  - Without `data/clips/derived/aug_para.jsonl`, a CLIPS run with aug = on stops rather than train on
+    the other four kinds only.

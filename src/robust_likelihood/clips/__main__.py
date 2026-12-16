@@ -67,6 +67,12 @@ def main(argv: list[str] | None = None) -> int:
     xscore_parser.add_argument("--samples", default=None, help="the hsample run (default: the newest)")
     xscore_parser.add_argument("--batch-size", type=int, default=None)
     xscore_parser.add_argument("--device", default=None)
+    augpara_parser = sub.add_parser("aug-para", help="week of 15 Dec D: C1's paraphrases of the CLIPS samples (GPU)")
+    augpara_parser.add_argument("--model", default="qwen25_inst")
+    augpara_parser.add_argument("--samples", default=None, help="the hsample run (default: the newest)")
+    augpara_parser.add_argument("--limit", type=int, default=None, help="smoke run: the first N samples")
+    augpara_parser.add_argument("--batch-size", type=int, default=128)
+    augpara_parser.add_argument("--device", default=None)
     stats_parser = sub.add_parser("domain-stats", help="week of 15 Dec D1: H, sigma and clip per domain, pair counts")
     stats_parser.add_argument("--samples", default=None, help="the hsample run (default: the newest)")
     stats_parser.add_argument("--xscore", default=None, help="the xscore run (default: the newest)")
@@ -226,6 +232,13 @@ def main(argv: list[str] | None = None) -> int:
         samples = Path(args.samples) if args.samples else newest(root, "hsample", args.model)
         print(json.dumps(run_xscore(root, root / samples, args.model, device=args.device,
                                     batch_size=args.batch_size), indent=2))
+        return 0
+    if args.command == "aug-para":
+        from robust_likelihood.clips.dec_domains import newest, run_clips_aug_para
+
+        samples = Path(args.samples) if args.samples else newest(root, "hsample", "qwen3_8b")
+        print(json.dumps(run_clips_aug_para(root, root / samples, args.model, limit=args.limit,
+                                            batch_size=args.batch_size, device=args.device), indent=2))
         return 0
     if args.command == "domain-stats":
         from robust_likelihood.clips.dec_domains import run_domain_stats
