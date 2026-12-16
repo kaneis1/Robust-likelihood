@@ -240,8 +240,21 @@ analysis can be audited.
   run's scheme carries chat's H = -9.917, sigma = 6.034 and clip [-2.613, 2.213], equal to `metrics_b.json`; no
   sample lacks a chat score (29,513 usable, as without a reference). Both smoke runs wrote the 101,967
   predictions and the 6,584 negation rows (Appendix A).
+- **Submitted with the user's approval** (16 Dec): the 11 runs, one job each with a 3-hour limit (1343917-1343927;
+  chat runs read refscore `20261216T051402Z-simdec-qwen3_base-F`). **Deviation, approved by the user:** Part D's
+  `clips hsample` (1343929) and `clips xscore` (1343930, after hsample) were submitted at STOP 2, not after
+  STOP 3, because neither depends on section 5.3's choice; a 2-command-per-domain hsample smoke (1343928) runs
+  first as a check. Part D's training runs still wait for STOP 3.
 
 ## Part D interpretations (fixed before any result)
+
+- **Section 5.3's rule, as code** (`dec_grid.part_d_config`, written into `metrics_c.json` by `dec-grid`; fixed
+  16 Dec while the Part C runs were queued, before any result). Cells: none and chat, aug off and on. The
+  three checks use seed means; size principle kept is the slot-named one, as P-C1. A cell's score is the mean
+  of its para1, typo1 and fill2 flip rates, averaged per seed and then over seeds; its spread is the
+  difference of the two per-seed scores. Tied cells are those within the noise floor of the lowest (the
+  larger of the two cells' spreads and 0.5 points); among them aug on wins, then none, then the lower score.
+  No passing cell: chat + aug on.
 
 - **Commands.** The prompts of `pairs.jsonl`'s pragmatic keys: 48 mDKG and 223 VH, each count including
   the empty prompt "\n", written `(none)`; 47 + 222 named commands, as the plan's 271. A command is its

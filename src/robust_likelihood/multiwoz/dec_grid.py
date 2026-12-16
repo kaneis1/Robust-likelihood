@@ -164,13 +164,59 @@ def predictions(grid: dict) -> list[dict]:
     return found
 
 
+CONFIG_KINDS = ("para1", "typo1", "fill2")
+
+
+def part_d_config(grid: dict) -> dict:
+    """Section 5.3 [Frozen]: Part D's configuration from the none and chat cells.
+
+    1. Keep the cells with size principle kept (slot-named, as P-C1) >= 1.0, contradiction log BF >= 5 nats and
+       clean Spearman >= 0.9 (seed means).
+    2. The score is the mean flip rate over para1, typo1 and fill2, per seed, then the seed mean; its seed spread
+       is |seed 1 - seed 2| of the per-seed means.
+    3. Ties: cells whose score is within the noise floor of the lowest (the larger of the two cells' spreads and
+       0.5 points). Among them prefer aug = on, then none, then the lower score.
+    4. If no cell passes, chat + aug on."""
+    candidates = {}
+    for cell in ("none|off", "none|on", "chat|off", "chat|on"):
+        block = grid.get(cell)
+        if block is None:
+            continue
+        mean = block["mean"]
+        checks = {"size_kept_named": mean.get("size_kept_named"), "contra_log_bf": mean.get("contra_log_bf"),
+                  "spearman": mean.get("spearman")}
+        per_seed = [statistics.fmean(values[f"flip:{kind}"] for kind in CONFIG_KINDS)
+                    for values in block["values"].values()
+                    if all(values.get(f"flip:{kind}") is not None for kind in CONFIG_KINDS)]
+        passes = (checks["size_kept_named"] is not None and checks["size_kept_named"] >= 1.0
+                  and checks["contra_log_bf"] is not None and checks["contra_log_bf"] >= 5
+                  and checks["spearman"] is not None and checks["spearman"] >= 0.9 and bool(per_seed))
+        candidates[cell] = {**checks, "passes": passes, "seeds": len(per_seed),
+                            "flip_mean": statistics.fmean(per_seed) if per_seed else None,
+                            "flip_spread": (max(per_seed) - min(per_seed)) if len(per_seed) >= 2 else None}
+    passing = [cell for cell, block in candidates.items() if block["passes"]]
+    if not passing:
+        return {"rule": "section 5.3", "candidates": candidates, "tied": [], "choice": "chat|on",
+                "reason": "no cell passes the three checks: chat + aug on by rule 4"}
+    best = min(passing, key=lambda cell: candidates[cell]["flip_mean"])
+    floor = lambda cell: max([RATE_FLOOR] + [candidates[name]["flip_spread"] for name in (cell, best)
+                                             if candidates[name]["flip_spread"] is not None])
+    tied = [cell for cell in passing if candidates[cell]["flip_mean"] - candidates[best]["flip_mean"] <= floor(cell)]
+    choice = min(tied, key=lambda cell: (not cell.endswith("|on"), not cell.startswith("none|"),
+                                         candidates[cell]["flip_mean"]))
+    return {"rule": "section 5.3", "candidates": candidates, "lowest": best, "tied": sorted(tied), "choice": choice,
+            "reason": "lowest mean flip rate" if choice == best and len(tied) == 1
+            else f"tied within the noise floor with {', '.join(sorted(set(tied) - {choice}))}; preference aug on, then none"}
+
+
 def run_dec_grid(root: Path, *, metrics: Path, out: Path) -> dict:
     result = read_json(metrics)
     grid = cells(result)
     found = {"source": metrics.as_posix(), "cells": grid, "noise_floor": {"rates": RATE_FLOOR, "spearman": SPEARMAN_FLOOR},
              "missing_cells": [f"{ref}|{aug}" for ref, aug in CELLS if f"{ref}|{aug}" not in grid],
-             "predictions": predictions(grid)}
+             "predictions": predictions(grid), "part_d_config": part_d_config(grid)}
     out.mkdir(parents=True, exist_ok=True)
     write_json(out / "metrics_c.json", found)
     return {"cells": {cell: sorted(block["runs"]) for cell, block in grid.items()}, "missing_cells": found["missing_cells"],
-            "predictions": [{key: row[key] for key in ("id", "pass")} for row in found["predictions"]]}
+            "predictions": [{key: row[key] for key in ("id", "pass")} for row in found["predictions"]],
+            "part_d_config": {key: found["part_d_config"][key] for key in ("choice", "tied", "reason")}}

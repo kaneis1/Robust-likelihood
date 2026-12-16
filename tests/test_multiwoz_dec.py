@@ -291,6 +291,34 @@ def test_grid_means_spreads_and_the_noise_floor():
     assert verdicts == {"P-C1": False, "P-C2": True, "P-C3": True, "P-C4": True, "P-C5": True}
 
 
+def test_part_d_config_follows_section_5_3():
+    from robust_likelihood.multiwoz.dec_grid import part_d_config
+
+    def cell(flips, size=1.1, contra=6.0, rho=0.94):
+        values = {seed: {"flip:para1": flip, "flip:typo1": flip, "flip:fill2": flip, "size_kept_named": size,
+                         "contra_log_bf": contra, "spearman": rho} for seed, flip in zip(("1", "2"), flips)}
+        mean = {metric: sum(found[metric] for found in values.values()) / 2 for metric in values["1"]}
+        return {"values": values, "mean": mean, "spread": {}}
+
+    grid = {"none|off": cell((0.060, 0.062)), "none|on": cell((0.040, 0.042)), "chat|off": cell((0.050, 0.050)),
+            "chat|on": cell((0.030, 0.031)), "broad|on": cell((0.001, 0.001))}
+    found = part_d_config(grid)
+    assert found["choice"] == "chat|on" and found["tied"] == ["chat|on"] and "broad|on" not in found["candidates"]
+    assert found["candidates"]["none|on"]["flip_spread"] == pytest.approx(0.002)
+    # none + aug within 0.5 points of the lowest: the tie goes to none.
+    grid["none|on"] = cell((0.033, 0.035))
+    found = part_d_config(grid)
+    assert found["lowest"] == "chat|on" and found["tied"] == ["chat|on", "none|on"] and found["choice"] == "none|on"
+    # a seed spread wider than 0.5 points widens the tie.
+    grid["none|off"] = cell((0.020, 0.060))
+    assert part_d_config(grid)["choice"] == "none|on"
+    grid["none|on"] = cell((0.033, 0.035), contra=4.0)
+    found = part_d_config(grid)
+    assert not found["candidates"]["none|on"]["passes"] and found["choice"] == "chat|on"
+    assert part_d_config({name: cell((0.03, 0.03), rho=0.85) for name in grid})["choice"] == "chat|on"
+    assert "rule 4" in part_d_config({name: cell((0.03, 0.03), rho=0.85) for name in grid})["reason"]
+
+
 def test_student_predict_reloads_the_checkpoint_and_predicts_the_negation_set(tmp_path):
     torch = pytest.importorskip("torch")
     transformers = pytest.importorskip("transformers")
