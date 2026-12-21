@@ -309,6 +309,8 @@ def test_clips_aug_para_on_a_tiny_model(tmp_path: Path):
     samples.append({"domain": "vh", "prompt_id": "p0", "command": "(grab you plate1)", "sample": 9, "output": " x",
                     "ended": False, "S": None, "S_null": None})
     write_jsonl(tmp_path / "hs" / "samples.jsonl", samples)
+    derived = repo_root() / "data" / "clips" / "derived" / "aug_para.jsonl"
+    before = derived.read_bytes() if derived.exists() else None
     torch.manual_seed(0)
     model = transformers.GPT2LMHeadModel(transformers.GPT2Config(
         vocab_size=48, n_positions=1024, n_embd=16, n_layer=1, n_head=2)).eval()
@@ -321,4 +323,4 @@ def test_clips_aug_para_on_a_tiny_model(tmp_path: Path):
     assert rows[0]["x"] == "Get me a plate 0" and summary["sampling_is_tempered"]
     manifest = read_json(run / "manifest.json")
     assert "clips-aug-para" in manifest["seed_rule"] and manifest["check"] == "clips.perturb protected words"
-    assert not (repo_root() / "data" / "clips" / "derived" / "aug_para.jsonl").exists()
+    assert (derived.read_bytes() if derived.exists() else None) == before  # a --limit run leaves it alone

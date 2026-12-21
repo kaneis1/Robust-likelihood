@@ -15,6 +15,7 @@ a second channel, a legend, and recessive grid and axes. Each is written as .png
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from robust_likelihood.multiwoz.report import DASHED, INK, _pyplot, write_csv
@@ -65,6 +66,34 @@ def domains_of(label: str) -> tuple[str, ...]:
     last = label.rsplit("-", 1)[-1]
     parts = tuple(last.split("+"))
     return parts if all(part in DOMAIN_NAMES for part in parts) else ("restaurant",)
+
+
+def config_of(label: str) -> str:
+    """A student label without its training-domains suffix: its configuration (reference, aug, seed)."""
+    head, _, last = label.rpartition("-")
+    return head if head and all(part in DOMAIN_NAMES for part in last.split("+")) else label
+
+
+def cell_of(config: str) -> str | None:
+    """'R-mlp none-augon-20261124' -> 'none|on' (None for a label without the C2 configuration)."""
+    found = re.search(r"\b(none|broad|chat)-aug(on|off)-\d+$", config)
+    return None if found is None else f"{found.group(1)}|{found.group(2)}"
+
+
+def config_name(config: str) -> str:
+    cell = cell_of(config)
+    return config if cell is None else cell_name(cell)
+
+
+ROLES = ("restaurant-only", "ALL", "LODO-r", "LODO-m", "LODO-v")
+
+
+def ordered_runs(d3: dict | None, grid: dict | None) -> list[tuple[str, dict]]:
+    """metrics_d3's runs by configuration (section 5.3's choice first, then by label) and then by role."""
+    choice = _get(grid, "part_d_config", "choice")
+    rank = lambda label: (0 if cell_of(config_of(label)) == choice else 1, config_of(label),
+                          ROLES.index(run_role(label)) if run_role(label) in ROLES else len(ROLES), label)
+    return sorted((d3 or {}).get("runs", {}).items(), key=lambda item: rank(item[0]))
 
 
 def run_role(label: str) -> str:
@@ -271,7 +300,12 @@ def figure_grid(plt, grid: dict | None, out: Path) -> list[Path]:
     return paths
 
 
-def clips_rows(d3: dict | None, phase3: dict | None) -> list[tuple[str, str, dict]]:
+def run_name(label: str) -> str:
+    """'ALL (none, aug on)': a Part D run's role and configuration."""
+    return f"{run_role(label)} ({config_name(config_of(label))})"
+
+
+def clips_rows(d3: dict | None, phase3: dict | None, grid: dict | None = None) -> list[tuple[str, str, dict]]:
     """(label, sigma variant, {domain: {"clips": block, "language_only": block}}) for figure 5 and the table."""
     found = []
     for model, name in BASELINES:
@@ -279,15 +313,12 @@ def clips_rows(d3: dict | None, phase3: dict | None) -> list[tuple[str, str, dic
                            for method in ("clips", "language_only")} for domain in CLIPS_DOMAINS}
         if any(block["clips"] for block in blocks.values()):
             found.append((name, "", blocks))
-    order = ("restaurant-only", "ALL", "LODO-r", "LODO-m", "LODO-v")
-    runs = sorted((d3 or {}).get("runs", {}).items(), key=lambda item: (order.index(run_role(item[0]))
-                                                                         if run_role(item[0]) in order else 9, item[0]))
-    for label, run in runs:
+    for label, run in ordered_runs(d3, grid):
         for variant in ("oracle", "transferred"):
             block = run["variants"].get(variant)
             if not block:
                 continue
-            found.append((f"{run_role(label)} ({label})", variant,
+            found.append((run_name(label), variant,
                           {domain: {method: _get(block, domain, "p_true", method) for method in ("clips", "language_only")}
                            for domain in CLIPS_DOMAINS if domain in block}))
     return found
@@ -346,7 +377,7 @@ def write_figures(out: Path, found: dict) -> list[Path]:
         paths += figure_outliers(plt, found["a2"], out)
     paths += figure_negation(plt, negation_scorers(found["b"], found["c3"], found["c"]), out)
     paths += figure_grid(plt, found["c"], out)
-    paths += figure_clips(plt, clips_rows(found["d3"], found["phase3"]), out)
+    paths += figure_clips(plt, clips_rows(found["d3"], found["phase3"], found["c"]), out)
     return paths
 
 
@@ -362,10 +393,28 @@ def restaurant_values(c3: dict | None, label: str) -> dict | None:
 
 
 def part_d_predictions(found: dict) -> list[dict]:
-    d3, c3, phase3, phase4 = found["d3"], found["c3"], found["phase3"], found["phase4"]
+    """P-D1..P-D5 for each configuration in metrics_d3, each against its own restaurant-only run. With more
+    than one configuration (STOP 3, 21 Dec: none + aug on and chat + aug on) each id names its configuration,
+    section 5.3's choice first."""
+    d3 = found["d3"]
     if not d3:
         return []
-    by_role = {run_role(label): (label, run) for label, run in d3.get("runs", {}).items()}
+    groups: dict[str, dict[str, tuple[str, dict]]] = {}
+    for label, run in ordered_runs(d3, found["c"]):
+        groups.setdefault(config_of(label), {})[run_role(label)] = (label, run)
+    out = []
+    for config, by_role in groups.items():
+        rows = _part_d_predictions(by_role, found["c3"], found["phase3"], found["phase4"])
+        for row in rows:
+            row["config"] = config
+            if len(groups) > 1:
+                row["id"] = f"{row['id']} ({config_name(config)})"
+        out += rows
+    return out
+
+
+def _part_d_predictions(by_role: dict[str, tuple[str, dict]], c3: dict | None, phase3: dict | None,
+                        phase4: dict | None) -> list[dict]:
     out = []
     rest = by_role.get("restaurant-only")
     everything = by_role.get("ALL")
@@ -532,7 +581,8 @@ def part_c(c1: dict | None, grid: dict | None) -> list[str]:
     return parts
 
 
-def part_d(d1: dict | None, d3: dict | None, c3: dict | None, phase3: dict | None, phase4: dict | None) -> list[str]:
+def part_d(d1: dict | None, d3: dict | None, c3: dict | None, phase3: dict | None, phase4: dict | None,
+           grid: dict | None = None) -> list[str]:
     parts = ["## Part D: CLIPS as domains 2 and 3", ""]
     if d1:
         rows = []
@@ -546,7 +596,7 @@ def part_d(d1: dict | None, d3: dict | None, c3: dict | None, phase3: dict | Non
     if not d3:
         return parts + ["The students have not been swapped into CLIPS yet.", ""]
     rows = []
-    for label, variant, blocks in clips_rows(d3, phase3):
+    for label, variant, blocks in clips_rows(d3, phase3, grid):
         line = [label, variant or "–"]
         for domain in CLIPS_DOMAINS:
             line += [num(_get(blocks, domain, method, "mean")) for method in ("clips", "language_only")]
@@ -559,9 +609,9 @@ def part_d(d1: dict | None, d3: dict | None, c3: dict | None, phase3: dict | Non
         for domain in CLIPS_DOMAINS:
             line += [pct(_get(phase4, "models", model, domain, kind, "argmax_flip", "rate")) for kind in ("para1", "typo1", "fill1")]
         rows.append(line)
-    for label, run in d3.get("runs", {}).items():
+    for label, run in ordered_runs(d3, grid):
         for variant, block in run["variants"].items():
-            line = [f"{run_role(label)} ({label})", variant, num(_get(block, "mdkg", "goal_correlation", "r"))]
+            line = [run_name(label), variant, num(_get(block, "mdkg", "goal_correlation", "r"))]
             for domain in CLIPS_DOMAINS:
                 line += [pct(_get(block, domain, "robustness", kind, "argmax_flip", "rate")) for kind in ("para1", "typo1", "fill1")]
             rows.append(line)
@@ -569,10 +619,10 @@ def part_d(d1: dict | None, d3: dict | None, c3: dict | None, phase3: dict | Non
               table(["Scorer", "sigma", "mDKG goal r", "mDKG para1", "typo1", "fill1", "VH para1", "typo1", "fill1"], rows),
               "", "Figure: `fig5_clips.png`.", ""]
     rows = []
-    for label in d3.get("runs", {}):
+    for label, _ in ordered_runs(d3, grid):
         values = restaurant_values(c3, label)
         if values:
-            rows.append([f"{run_role(label)} ({label})", num(values["spearman"], 3), num(values["size_kept_named"]),
+            rows.append([run_name(label), num(values["spearman"], 3), num(values["size_kept_named"]),
                          pct(values["flip:para1"]), pct(values["flip:typo1"]), pct(values["flip:fill2"]),
                          pct(values["negation_respected"])])
     if rows:
@@ -597,7 +647,7 @@ def summary_markdown(found: dict) -> str:
     parts += part_a(found["a1"], found["a2"])
     parts += part_b(found["b"])
     parts += part_c(found["c1"], found["c"])
-    parts += part_d(found["d1"], found["d3"], found["c3"], found["phase3"], found["phase4"])
+    parts += part_d(found["d1"], found["d3"], found["c3"], found["phase3"], found["phase4"], found["c"])
     predictions = []
     for key in ("a1", "a2", "b", "c"):
         predictions += (found[key] or {}).get("predictions", [])

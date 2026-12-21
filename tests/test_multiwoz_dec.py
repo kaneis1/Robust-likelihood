@@ -367,7 +367,7 @@ def test_dec_report_joins_the_parts_and_scores_part_d(tmp_path):
 
     pytest.importorskip("matplotlib")
     from robust_likelihood.multiwoz.dec_grid import cells
-    from robust_likelihood.multiwoz.dec_report import run_dec_report, run_role
+    from robust_likelihood.multiwoz.dec_report import config_of, run_dec_report, run_role
     from robust_likelihood.storage import read_json, repo_root, write_json
 
     out = tmp_path / "docs" / "week_dec15_results"
@@ -394,16 +394,18 @@ def test_dec_report_joins_the_parts_and_scores_part_d(tmp_path):
             for seed in (20261124, 20261216):
                 key = "R-mlp" if (ref, aug, seed) == ("broad", "off", 20261124) else f"R-mlp {ref}-aug{aug}-{seed}"
                 students[key] = block(ref, aug, seed, 0.05 + (0.003 if seed == 20261216 else 0.0), 0.94)
-    base = "R-mlp none-augon-20261124"
+    # Both configurations (STOP 3, 21 Dec); chat's LODO-r reaches 0.6 and its LODO-v transfers (0.52).
+    base, chat = "R-mlp none-augon-20261124", "R-mlp chat-augon-20261124"
     roles = {"": ("restaurant-only", 0.94), "-restaurant+mdkg+vh": ("ALL", 0.935), "-mdkg+vh": ("LODO-r", 0.42),
              "-restaurant+vh": ("LODO-m", 0.93), "-restaurant+mdkg": ("LODO-v", 0.93)}
-    for suffix, (_, rho) in roles.items():
+    for suffix, (role, rho) in roles.items():
         if suffix:
             students[base + suffix] = block("none", "on", 20261124, 0.05, rho)
+            students[chat + suffix] = block("chat", "on", 20261124, 0.05, 0.6 if role == "LODO-r" else rho)
     write_json(out / "metrics_c3.json", {"students": students})
     write_json(out / "metrics_c.json", {"cells": cells({"students": {key: value for key, value in students.items()
                                                                        if key.count("-") <= 2}}),
-                                        "missing_cells": [], "predictions": []})
+                                        "missing_cells": [], "predictions": [], "part_d_config": {"choice": "none|on"}})
 
     def clips(p_mdkg, p_vh, flip):
         mean = lambda value: {"mean": value, "ci95": [value - 0.1, value + 0.1]}
@@ -413,11 +415,12 @@ def test_dec_report_joins_the_parts_and_scores_part_d(tmp_path):
                 for domain, p in (("mdkg", p_mdkg), ("vh", p_vh))}
 
     runs = {}
-    for suffix, (role, _) in roles.items():
-        oracle = clips(0.65, 0.62, 0.05)
-        transferred = clips(0.58, 0.48, 0.05) if role in ("LODO-m", "LODO-v", "restaurant-only") else None
-        runs[base + suffix] = {"run_dir": "x", "sigma": {},
-                               "variants": {"oracle": oracle, **({"transferred": transferred} if transferred else {})}}
+    for config, vh in ((chat, 0.52), (base, 0.48)):  # chat first: the report puts section 5.3's choice first
+        for suffix, (role, _) in roles.items():
+            oracle = clips(0.65, 0.62, 0.05)
+            transferred = clips(0.58, vh, 0.05) if role in ("LODO-m", "LODO-v", "restaurant-only") else None
+            runs[config + suffix] = {"run_dir": "x", "sigma": {},
+                                     "variants": {"oracle": oracle, **({"transferred": transferred} if transferred else {})}}
     write_json(out / "metrics_d3.json", {"validation": {}, "runs": runs})
     phase = tmp_path / "docs" / "clips_results"
     phase.mkdir(parents=True)
@@ -431,12 +434,16 @@ def test_dec_report_joins_the_parts_and_scores_part_d(tmp_path):
         for domain in ("mdkg", "vh")}}})
 
     assert [run_role(base + suffix) for suffix in roles] == [role for role, _ in roles.values()]
+    assert {config_of(base + suffix) for suffix in roles} == {base}
     result = run_dec_report(tmp_path, out)
-    verdicts = {row["id"]: row["pass"] for row in result["part_d_predictions"]}
-    # P-D3 fails: LODO-v's transferred VH P(g_true) is 0.48 < 0.50. P-D4 fails: LODO-r's Spearman is 0.42.
-    assert verdicts == {"P-D1": True, "P-D2": True, "P-D3": False, "P-D4": False, "P-D5": True}
+    verdicts = [(row["id"], row["pass"]) for row in result["part_d_predictions"]]
+    # none + aug on: P-D3 fails (LODO-v's transferred VH P(g_true) is 0.48 < 0.50) and P-D4 fails (LODO-r's
+    # Spearman is 0.42). chat + aug on passes both (0.52, 0.6).
+    assert verdicts == [(f"P-D{n} (none, aug on)", n not in (3, 4)) for n in range(1, 6)] \
+        + [(f"P-D{n} (chat, aug on)", True) for n in range(1, 6)]
     for stem in ("fig1_bin_width", "fig2_outliers", "fig3_negation", "fig4_grid", "fig5_clips"):
         assert all((out / f"{stem}.{suffix}").exists() for suffix in ("png", "pdf", "csv"))
     summary = (out / "summary.md").read_text(encoding="utf-8")
-    for needle in ("## Part A", "## Part B", "## Part C", "## Part D", "| P-D3 |", "| P-B4 |", "LODO-m"):
+    for needle in ("## Part A", "## Part B", "## Part C", "## Part D", "| P-D3 (none, aug on) |", "| P-B4 |",
+                   "LODO-m (chat, aug on)"):
         assert needle in summary
