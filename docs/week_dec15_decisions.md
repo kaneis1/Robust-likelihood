@@ -363,3 +363,17 @@ analysis can be audited.
   The empty command removes far less of the score's variance in CLIPS than the chat reference does in
   restaurant (ratio 0.094 there). Pairs (the same for both references; no sample lacks S_null): mDKG
   2,895 / 168 matched and 20,591 / 1,237 cross (train / val), VH 13,514 / 728 and 101,580 / 5,325.
+
+## STOP 3 answer (21 Dec)
+
+- **Both configurations.** The user chose to run Part D under both candidates rather than §5.3's one:
+  section 5.3's choice (R-mlp, reference none, augmentation on) and chat + augmentation on. That is 8
+  training runs (ALL, LODO-r, LODO-m, LODO-v under each), all seed 20261124 and cent1B:6bins edges. This
+  changes the frozen "one configuration for Part D" at the user's request, before any Part D result.
+- **How the two are reported** (fixed now, before any result): P-D1..P-D5 are scored for each configuration
+  separately, each against its own restaurant-only Part C run (`R-mlp none-augon-20261124` and
+  `R-mlp chat-augon-20261124`). The scorecard lists §5.3's choice first, as the configuration the rule
+  picked, and chat + aug on second, as added at the user's request. Neither is preferred after the fact.
+- **Jobs.** `clips aug-para` first (both configurations use augmentation); the 8 runs after it
+  (`afterok`), queued ALL, LODO-r, LODO-m, LODO-v with the two configurations alternating, two at a time
+  under the QOS. `clips student-score` then runs on the 8 runs and the two restaurant-only runs.
