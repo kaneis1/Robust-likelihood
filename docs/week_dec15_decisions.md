@@ -377,3 +377,19 @@ analysis can be audited.
 - **Jobs.** `clips aug-para` first (both configurations use augmentation); the 8 runs after it
   (`afterok`), queued ALL, LODO-r, LODO-m, LODO-v with the two configurations alternating, two at a time
   under the QOS. `clips student-score` then runs on the 8 runs and the two restaurant-only runs.
+
+## Part D smoke and CLIPS paraphrases (21 Dec)
+
+- **Smoke** (job 1385663, chat, restaurant+mdkg+vh, `--limit 2000`, 4 min): trained, predicted 101,967
+  restaurant rows and the 6,584 negation rows, validated on 20,779 pairs (13,321 restaurant, 1,405 mDKG,
+  6,053 VH, as `metrics_d1`). The CLIPS schemes used the empty-command H and sigma per domain. `--limit`
+  keeps the first N training pairs before the shuffle, so its 2,000 were all restaurant; CLIPS text went
+  through the model in validation (plain and augmented) only.
+- **`clips aug-para`** (job 1385664, `20261221T061644Z-augpara-qwen25_inst`, commit d241d40, 5.4 min):
+  17,305 usable samples, 10,550 kept (61%; mDKG 2,003, VH 8,547). Rejected: 5,770 same, 974 protected
+  words changed, 11 a test-unit text. Written to `data/clips/derived/aug_para.jsonl`.
+- **Most kept CLIPS paraphrases change only case or punctuation.** 6,391 of the 10,550 (61%) equal x once
+  lower-cased with punctuation and spaces removed ("Get me two bowls." -> "get me two bowls"), against 13%
+  of restaurant's 22,848. C1's prompt, applied unchanged as frozen, mostly lower-cases short CLIPS commands
+  (median 7 words), so only about 4,200 CLIPS samples (24%) have a reworded paraphrase. They pass C1's keep
+  rule and are used as they are; the report states it when it discusses augmentation in CLIPS.
