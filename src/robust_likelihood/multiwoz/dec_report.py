@@ -2,7 +2,7 @@
 
 Reads the results folder: metrics_a1 (bin widths), metrics_a2 (outliers), metrics_b (references and
 negations), metrics_c1 (augmentation data), metrics_c3 (student-eval --negation) and metrics_c (dec-grid),
-metrics_d1 (CLIPS pools) and metrics_d3 (the students inside CLIPS); and docs/clips_results' Phase 3 and 4
+metrics_d1 (CLIPS pools), metrics_d2 (the Part D runs on restaurant) and metrics_d3 (the students inside CLIPS); and docs/clips_results' Phase 3 and 4
 metrics for Qwen3-8B-Base and Qwen3-0.6B-Base. A part whose metrics are missing is reported as not run.
 Part D's predictions (P-D1..P-D5) are computed here, because they join the restaurant grid with CLIPS.
 
@@ -408,7 +408,7 @@ def part_d_predictions(found: dict) -> list[dict]:
         groups.setdefault(config_of(label), {})[run_role(label)] = (label, run)
     out = []
     for config, by_role in groups.items():
-        rows = _part_d_predictions(by_role, found["c3"], found["phase3"], found["phase4"])
+        rows = _part_d_predictions(by_role, found["restaurant"], found["phase3"], found["phase4"])
         for row in rows:
             row["config"] = config
             if len(groups) > 1:
@@ -651,7 +651,7 @@ def summary_markdown(found: dict) -> str:
     parts += part_a(found["a1"], found["a2"])
     parts += part_b(found["b"])
     parts += part_c(found["c1"], found["c"])
-    parts += part_d(found["d1"], found["d3"], found["c3"], found["phase3"], found["phase4"], found["c"])
+    parts += part_d(found["d1"], found["d3"], found["restaurant"], found["phase3"], found["phase4"], found["c"])
     predictions = []
     for key in ("a1", "a2", "b", "c"):
         predictions += (found[key] or {}).get("predictions", [])
@@ -663,7 +663,11 @@ def summary_markdown(found: dict) -> str:
 
 
 def gather(root: Path, out: Path) -> dict:
-    found = {key: _load(out / f"metrics_{key}.json") for key in ("a1", "a2", "b", "c1", "c3", "c", "d1", "d3")}
+    found = {key: _load(out / f"metrics_{key}.json") for key in ("a1", "a2", "b", "c1", "c3", "c", "d1", "d2", "d3")}
+    # Restaurant metrics of every run Part D names: the restaurant-only runs (metrics_c3) and the Part D runs
+    # (metrics_d2, student-eval of the 8 multi-domain runs).
+    found["restaurant"] = {"students": {**(found["c3"] or {}).get("students", {}),
+                                        **(found["d2"] or {}).get("students", {})}}
     found["phase3"] = _load(root / CLIPS_OUT / "metrics_phase3.json")
     found["phase4"] = _load(root / CLIPS_OUT / "metrics_phase4.json")
     headline, discussion = out / "headline.md", out / "discussion.md"
@@ -678,5 +682,5 @@ def run_dec_report(root: Path, out: Path, figures: bool = True) -> dict:
     (out / "summary.md").write_text(summary_markdown(found), encoding="utf-8", newline="\n")
     predictions = part_d_predictions(found)
     return {"summary": str(out / "summary.md"), "figures": [str(path) for path in paths],
-            "parts": {key: found[key] is not None for key in ("a1", "a2", "b", "c1", "c3", "c", "d1", "d3")},
+            "parts": {key: found[key] is not None for key in ("a1", "a2", "b", "c1", "c3", "c", "d1", "d2", "d3")},
             "part_d_predictions": [{key: row[key] for key in ("id", "pass")} for row in predictions]}
