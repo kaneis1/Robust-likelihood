@@ -1,0 +1,6 @@
+Hi Xuan, the rest of the week (augmentation, the CLIPS domains, and a new "all foods" null):
+- Augmentation: training the small model on typo'd, padded and paraphrased messages makes it as steady as centering does (the top goal changes for 1-4% of messages either way). But without a null, rewording a goal changes the answer twice as often (18% vs 9%) and "not X" is handled worse (13% vs 23%). So we kept the chat null and added augmentation.
+- Three domains: one small model trained on restaurant plus mDKG and VH ranks restaurant messages as well as the restaurant-only model (0.93 vs 0.93) and gets P(true goal) 0.67 on both CLIPS domains, vs 8B's 0.66 and 0.63. The untrained small model already gets 0.68 / 0.61, so CLIPS doesn't separate them much.
+- Leaving a domain out: without mDKG nothing changes (0.68), without VH it drops to 0.57, and a model that never saw restaurant ranks it poorly (0.54).
+- The "all foods" null (one sentence listing all 91 foods, every area and price): it tracks the average over goals a bit better than broad (0.95 vs 0.93), and students trained on it are just as good. But one typo moves 18% of messages into another bin vs 10.5% with broad, so we're keeping broad.
+- Two questions: which paper did you mean on 30 Nov? And which theory-of-mind benchmark would you like us to try next?
