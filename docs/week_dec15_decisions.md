@@ -451,3 +451,17 @@ analysis can be audited.
   the report shows each difference with its sign.
 - **The decision** (all replaces broad if P-F1, P-F2, P-F4 and P-F5 pass) is recorded here and in
   `part_f.md` either way.
+
+## Part F results: F1 to F3 (22 Dec)
+
+- **F1** (job 1393471, `20261222T070458Z-simdec-qwen3_base-F`, commit 439f214, 39.5 min on an H100 NVL MIG
+  3g.47gb slice; the smoke 1393470 passed first). refscore 35,562 sequences in 1,868 s: 29,619 samples, 235
+  human turns, and 2,854 groups of two (the unit and its co-batched `S_orig`), 32,708 rows. negscore 7,672
+  rows in 428 s. No null or non-finite score; template check passes; 43,234 boundary pairs, 0 failures.
+  The all text is 318 Qwen3 tokens. The allocator logged out-of-memory retries, as in B1's run; no error.
+- **F3 check passes.** `metrics_f3.json`'s none, broad, chat and help blocks and every other scorer's
+  negation block equal `metrics_b.json` exactly; only the all entries are new. P-B1..P-B5 have the same
+  results; P-B1..P-B3's values also list all. Under all the continuous posteriors equal broad's (max
+  |Delta log P| 7e-15 over 2,568 items).
+- **`dec-binning --ref all`'s manifest now names the refscore run it read** (`inputs.refscore`); it did
+  not before. The metrics file is byte-identical with and without the change.

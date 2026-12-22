@@ -358,9 +358,9 @@ def reproduction(result: dict, abc: dict) -> dict:
 
 
 def reference_t(root: Path, runs: list[Path], phase2: Path, uperturb: Path, ref: str,
-                derived: Path | None = None) -> tuple[dict, float, float, object]:
+                derived: Path | None = None) -> tuple[dict, float, float, object, Path | None]:
     """T under another reference (Part F: all) over B3's cells, with that reference's H and sigma
-    (dec_refs.reference_stats) and the typv0 Inputs."""
+    (dec_refs.reference_stats), the typv0 Inputs, and the refscore run it read (None for none)."""
     from robust_likelihood.multiwoz.dec_refs import RefInputs, dec_ref_runs, reference_stats, t_values
 
     refscores = dec_ref_runs(runs).get("qwen3_base|F", {}).get("refscore", {})
@@ -368,7 +368,7 @@ def reference_t(root: Path, runs: list[Path], phase2: Path, uperturb: Path, ref:
         raise ValueError(f"no finished refscore run for qwen3_base|F scored {ref}")
     data = RefInputs(root, phase2, uperturb, {ref: refscores[ref]} if ref in refscores else {}, derived, wanted=[ref])
     stats = reference_stats(data.samples, ref)
-    return t_values(data.cells, ref, stats), stats["H"], stats["sigma"], data.inputs
+    return t_values(data.cells, ref, stats), stats["H"], stats["sigma"], data.inputs, refscores.get(ref)
 
 
 def run_dec_binning(root: Path, *, runs: list[Path], out: Path, derived: Path | None = None,
@@ -387,8 +387,9 @@ def run_dec_binning(root: Path, *, runs: list[Path], out: Path, derived: Path | 
     phase2 = discover(runs)["qwen3_base|F"]
     uperturb = discover_week(runs)["qwen3_base|F"]["uperturb"]
     other = ref not in (None, "broad")
+    refscore = None
     if other:
-        t_of, mean, spread, inputs = reference_t(root, runs, phase2, uperturb, ref, derived)
+        t_of, mean, spread, inputs, refscore = reference_t(root, runs, phase2, uperturb, ref, derived)
     else:
         t_of, mean, spread, inputs = teacher_t(root, phase2, uperturb, derived)
     metas = item_meta(inputs.items, inputs.probe)
@@ -402,7 +403,8 @@ def run_dec_binning(root: Path, *, runs: list[Path], out: Path, derived: Path | 
     out.mkdir(parents=True, exist_ok=True)
     write_json(out / f"{name}.json", result)
     manifest = {"kind": "dec-binning", "git": git_state(root), "ref": ref or "broad",
-                "inputs": {"phase2": phase2.as_posix(), "uperturb": uperturb.as_posix()},
+                "inputs": {"phase2": phase2.as_posix(), "uperturb": uperturb.as_posix(),
+                           **({"refscore": Path(refscore).as_posix()} if refscore else {})},
                 "bootstrap": {"replicates": REPLICATES, "seed": SEED}, "posterior_draw_seed": POSTERIOR_SEED,
                 "offsets": {"count": OFFSETS, "seed": SEED}, "widths": list(WIDTHS),
                 "finished_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
