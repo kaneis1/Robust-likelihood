@@ -1,0 +1,18 @@
+{
+  "bootstrap": {
+    "replicates": 2000,
+    "seed": 20261215
+  },
+  "elapsed_seconds": 2.7,
+  "finished_at": "2026-12-22T09:04:25Z",
+  "git": {
+    "commit": "8e95488362f46d0b28d5d8e1640ae3cadf18e49d",
+    "dirty": false
+  },
+  "kind": "dec-outliers",
+  "others": {},
+  "phase2": "results/multiwoz/20261113T171734Z-sim-qwen3_base-F",
+  "students": [
+    "results/multiwoz/20261222T074432Z-student-R-mlp-all-augoff-20261124"
+  ]
+}

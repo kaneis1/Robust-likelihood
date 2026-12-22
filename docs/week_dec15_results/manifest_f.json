@@ -1,0 +1,26 @@
+{
+  "elapsed_seconds": 4.1,
+  "finished_at": "2026-12-22T09:04:30Z",
+  "git": {
+    "commit": "8e95488362f46d0b28d5d8e1640ae3cadf18e49d",
+    "dirty": false
+  },
+  "inputs": {
+    "metrics": [
+      "metrics_f3.json",
+      "metrics_f3_binning.json",
+      "metrics_a1.json",
+      "metrics_c3.json",
+      "metrics_f4.json",
+      "metrics_a2.json",
+      "metrics_f4_outliers.json"
+    ],
+    "phase2": "results/multiwoz/20261113T171734Z-sim-qwen3_base-F",
+    "refscore": {
+      "all": "results/multiwoz/20261222T070458Z-simdec-qwen3_base-F",
+      "chat": "results/multiwoz/20261216T051402Z-simdec-qwen3_base-F"
+    },
+    "xscore": "results/multiwoz/20261125T205547Z-simwk-qwen3_base-F"
+  },
+  "kind": "part-f"
+}

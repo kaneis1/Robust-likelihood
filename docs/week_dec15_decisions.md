@@ -465,3 +465,24 @@ analysis can be audited.
   |Delta log P| 7e-15 over 2,568 items).
 - **`dec-binning --ref all`'s manifest now names the refscore run it read** (`inputs.refscore`); it did
   not before. The metrics file is byte-identical with and without the change.
+
+## Part F results: F4 and the decision (22 Dec)
+
+- **F4** (jobs 1393472-1393475, after F1, 37-38 min each on H100 NVL MIG 3g.47gb slices, commit 439f214): the four
+  `R-mlp all-aug{off,on}-{20261124,20261216}` runs. Each read F1's refscore (`20261222T070458Z-simdec-qwen3_base-F`,
+  found by `--refscore` discovery) and carries all's H = -6.216, sigma = 4.712, equal to `metrics_f3`. Best states at
+  steps 8,314, 7,000, 8,314 and 8,000 of 8,314.
+- **Evaluation.** `student-eval` of the four (the D2 command: last week's `--phase2` folders, the Jev run, the
+  negation set) wrote `metrics_f4.json`; a first evaluation of the two aug-off runs alone gave the same per-run
+  results. `dec-grid` on `metrics_c3.json` + `metrics_f4.json` added all|off and all|on; `part_d_config` (none|on)
+  and every other cell are unchanged. `dec-outliers` on all off 20261124 wrote `metrics_f4_outliers.json`.
+- **Predictions.** P-F1, P-F2, P-F3 and P-F5 pass; P-F4 fails.
+  - P-F4: one typo changes the bin of 17.9% of human pairs under all, against 10.5% under broad (the bar is
+    2 points). all's sigma is smaller (4.71 against 5.91), so the same change in s is a larger change in T.
+  - P-F5: every all cell is within the noise floor of broad's of the same augmentation, on the five flip rates
+    and negation respected; size kept 1.23 (both), contradiction log BF 5.54 (off) and 5.59 (on).
+- **Decision: broad stays** as the restaurant reference, because P-F4 fails (the rule needs P-F1, P-F2, P-F4 and
+  P-F5). Recorded here and in `part_f.md`.
+- **Outliers.** 86% of the all student's top 50 have the teacher's T above all's clip, against 9.4% of the 2,355
+  human pairs (broad: 32% against 3.1%). Human turns sit higher in all's sample distribution, so more of them are
+  clipped in training.
