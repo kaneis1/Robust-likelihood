@@ -86,11 +86,15 @@ def config_name(config: str) -> str:
 
 
 ROLES = ("restaurant-only", "ALL", "LODO-r", "LODO-m", "LODO-v")
+# Part D's configuration as the user set it (decisions, 22 Dec: section 5.3's none|on changed to chat|on);
+# metrics_c.json keeps the rule's own choice.
+USER_CHOICE = "chat|on"
 
 
 def ordered_runs(d3: dict | None, grid: dict | None) -> list[tuple[str, dict]]:
-    """metrics_d3's runs by configuration (section 5.3's choice first, then by label) and then by role."""
-    choice = _get(grid, "part_d_config", "choice")
+    """metrics_d3's runs by configuration (Part D's configuration first: the user's choice, else section 5.3's;
+    then by label) and then by role."""
+    choice = USER_CHOICE or _get(grid, "part_d_config", "choice")
     rank = lambda label: (0 if cell_of(config_of(label)) == choice else 1, config_of(label),
                           ROLES.index(run_role(label)) if run_role(label) in ROLES else len(ROLES), label)
     return sorted((d3 or {}).get("runs", {}).items(), key=lambda item: rank(item[0]))
@@ -394,8 +398,8 @@ def restaurant_values(c3: dict | None, label: str) -> dict | None:
 
 def part_d_predictions(found: dict) -> list[dict]:
     """P-D1..P-D5 for each configuration in metrics_d3, each against its own restaurant-only run. With more
-    than one configuration (STOP 3, 21 Dec: none + aug on and chat + aug on) each id names its configuration,
-    section 5.3's choice first."""
+    than one configuration (21 Dec: none + aug on and chat + aug on) each id names its configuration, Part D's
+    own (the user's chat + aug on, 22 Dec) first."""
     d3 = found["d3"]
     if not d3:
         return []

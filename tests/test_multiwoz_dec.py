@@ -415,7 +415,7 @@ def test_dec_report_joins_the_parts_and_scores_part_d(tmp_path):
                 for domain, p in (("mdkg", p_mdkg), ("vh", p_vh))}
 
     runs = {}
-    for config, vh in ((chat, 0.52), (base, 0.48)):  # chat first: the report puts section 5.3's choice first
+    for config, vh in ((base, 0.48), (chat, 0.52)):  # none first: the report puts Part D's chat + aug on first
         for suffix, (role, _) in roles.items():
             oracle = clips(0.65, 0.62, 0.05)
             transferred = clips(0.58, vh, 0.05) if role in ("LODO-m", "LODO-v", "restaurant-only") else None
@@ -437,10 +437,10 @@ def test_dec_report_joins_the_parts_and_scores_part_d(tmp_path):
     assert {config_of(base + suffix) for suffix in roles} == {base}
     result = run_dec_report(tmp_path, out)
     verdicts = [(row["id"], row["pass"]) for row in result["part_d_predictions"]]
-    # none + aug on: P-D3 fails (LODO-v's transferred VH P(g_true) is 0.48 < 0.50) and P-D4 fails (LODO-r's
-    # Spearman is 0.42). chat + aug on passes both (0.52, 0.6).
-    assert verdicts == [(f"P-D{n} (none, aug on)", n not in (3, 4)) for n in range(1, 6)] \
-        + [(f"P-D{n} (chat, aug on)", True) for n in range(1, 6)]
+    # chat + aug on (Part D's, listed first) passes all five. none + aug on: P-D3 fails (LODO-v's transferred VH
+    # P(g_true) is 0.48 < 0.50) and P-D4 fails (LODO-r's Spearman is 0.42).
+    assert verdicts == [(f"P-D{n} (chat, aug on)", True) for n in range(1, 6)] \
+        + [(f"P-D{n} (none, aug on)", n not in (3, 4)) for n in range(1, 6)]
     for stem in ("fig1_bin_width", "fig2_outliers", "fig3_negation", "fig4_grid", "fig5_clips"):
         assert all((out / f"{stem}.{suffix}").exists() for suffix in ("png", "pdf", "csv"))
     summary = (out / "summary.md").read_text(encoding="utf-8")
