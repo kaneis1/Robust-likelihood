@@ -1,0 +1,45 @@
+{
+  "bootstrap": {
+    "replicates": 2000,
+    "seed": 20261215
+  },
+  "elapsed_seconds": 17.8,
+  "finished_at": "2026-12-22T07:50:12Z",
+  "git": {
+    "commit": "cf38f85e18c272bc98a30767dd435b32709920cf",
+    "dirty": false
+  },
+  "inputs": {
+    "negscore": {
+      "osim_mid|S": "results/multiwoz/20261216T051935Z-simdec-osim_mid-S",
+      "qwen3_06_base|F": "results/multiwoz/20261216T051826Z-simdec-qwen3_06_base-F",
+      "qwen3_base|F": "results/multiwoz/20261216T051402Z-simdec-qwen3_base-F"
+    },
+    "negscore_teacher": {
+      "all": "results/multiwoz/20261222T070458Z-simdec-qwen3_base-F",
+      "broad": "results/multiwoz/20261216T051402Z-simdec-qwen3_base-F",
+      "chat": "results/multiwoz/20261216T051402Z-simdec-qwen3_base-F",
+      "help": "results/multiwoz/20261216T051402Z-simdec-qwen3_base-F"
+    },
+    "phase2": "results/multiwoz/20261113T171734Z-sim-qwen3_base-F",
+    "refscore": {
+      "all": "results/multiwoz/20261222T070458Z-simdec-qwen3_base-F",
+      "chat": "results/multiwoz/20261216T051402Z-simdec-qwen3_base-F",
+      "help": "results/multiwoz/20261216T051402Z-simdec-qwen3_base-F"
+    },
+    "students": [
+      "results/multiwoz/20261125T231020Z-student-R-lin",
+      "results/multiwoz/20261125T231020Z-student-R-mlp",
+      "results/multiwoz/20261125T234525Z-student-C-mlp"
+    ],
+    "uperturb": "results/multiwoz/20261125T192916Z-simwk-qwen3_base-F"
+  },
+  "kind": "dec-refs",
+  "refs": [
+    "none",
+    "broad",
+    "chat",
+    "help",
+    "all"
+  ]
+}

@@ -1,5 +1,205 @@
 {
   "cells": {
+    "all|off": {
+      "mean": {
+        "affirmation_respected": 1.0,
+        "best_val_loss": 0.09193696874349686,
+        "bf:fill2": 0.5153795766649383,
+        "bf:hypothesis rewording": 0.8317398078766751,
+        "bf:para1": 0.584403627111135,
+        "bf:typo1": 0.28990101187402795,
+        "bf:typo2": 0.42909951360719245,
+        "contra_log_bf": 5.540986379452034,
+        "flip:fill2": 0.012765957446808512,
+        "flip:hypothesis rewording": 0.08017021276595745,
+        "flip:para1": 0.015283842794759825,
+        "flip:typo1": 0.027659574468085105,
+        "flip:typo2": 0.03879310344827586,
+        "mean_log_p_goal": -1.2615717531546902,
+        "mention_bias": 0.7674632352941178,
+        "negation_respected": 0.23161764705882354,
+        "size_kept_named": 1.2341597132671942,
+        "size_kept_omitted": 1.145016982996874,
+        "spearman": 0.9339511145456599,
+        "val_loss_aug_at_best": 0.11879967541122265,
+        "x_ranks_last": 0.234375
+      },
+      "runs": {
+        "20261124": "R-mlp all-augoff-20261124",
+        "20261216": "R-mlp all-augoff-20261216"
+      },
+      "spread": {
+        "affirmation_respected": 0.0,
+        "best_val_loss": 0.001541589682287084,
+        "bf:fill2": 1.7763568394002505e-15,
+        "bf:hypothesis rewording": 0.17256012611549298,
+        "bf:para1": 0.00920320672616004,
+        "bf:typo1": 0.00920320672616004,
+        "bf:typo2": 0.029910421860018577,
+        "contra_log_bf": 0.1597543483353432,
+        "flip:fill2": 0.00851063829787234,
+        "flip:hypothesis rewording": 0.03625531914893618,
+        "flip:para1": 0.004366812227074236,
+        "flip:typo1": 0.004255319148936173,
+        "flip:typo2": 0.0,
+        "mean_log_p_goal": 0.06128469138169623,
+        "mention_bias": 0.06066176470588236,
+        "negation_respected": 0.0625,
+        "size_kept_named": 0.02371663208817676,
+        "size_kept_omitted": 0.098544572086948,
+        "spearman": 0.0017548403102807253,
+        "val_loss_aug_at_best": 0.005598288986133598,
+        "x_ranks_last": 0.05330882352941177
+      },
+      "values": {
+        "20261124": {
+          "affirmation_respected": 1.0,
+          "best_val_loss": 0.09270776358464039,
+          "bf:fill2": 0.5153795766649374,
+          "bf:hypothesis rewording": 0.7454597448189286,
+          "bf:para1": 0.579802023748055,
+          "bf:typo1": 0.2852994085109479,
+          "bf:typo2": 0.41414430267718316,
+          "contra_log_bf": 5.6208635536197065,
+          "flip:fill2": 0.00851063829787234,
+          "flip:hypothesis rewording": 0.062042553191489366,
+          "flip:para1": 0.013100436681222707,
+          "flip:typo1": 0.029787234042553193,
+          "flip:typo2": 0.03879310344827586,
+          "mean_log_p_goal": -1.2922140988455384,
+          "mention_bias": 0.7977941176470589,
+          "negation_respected": 0.20036764705882354,
+          "size_kept_named": 1.2460180293112826,
+          "size_kept_omitted": 1.194289269040348,
+          "spearman": 0.9348285347008003,
+          "val_loss_aug_at_best": 0.12159881990428945,
+          "x_ranks_last": 0.20772058823529413
+        },
+        "20261216": {
+          "affirmation_respected": 1.0,
+          "best_val_loss": 0.0911661739023533,
+          "bf:fill2": 0.5153795766649392,
+          "bf:hypothesis rewording": 0.9180198709344216,
+          "bf:para1": 0.589005230474215,
+          "bf:typo1": 0.29450261523710797,
+          "bf:typo2": 0.44405472453720174,
+          "contra_log_bf": 5.461109205284363,
+          "flip:fill2": 0.01702127659574468,
+          "flip:hypothesis rewording": 0.09829787234042554,
+          "flip:para1": 0.017467248908296942,
+          "flip:typo1": 0.02553191489361702,
+          "flip:typo2": 0.03879310344827586,
+          "mean_log_p_goal": -1.2309294074638422,
+          "mention_bias": 0.7371323529411765,
+          "negation_respected": 0.26286764705882354,
+          "size_kept_named": 1.2223013972231058,
+          "size_kept_omitted": 1.0957446969534,
+          "spearman": 0.9330736943905196,
+          "val_loss_aug_at_best": 0.11600053091815585,
+          "x_ranks_last": 0.2610294117647059
+        }
+      }
+    },
+    "all|on": {
+      "mean": {
+        "affirmation_respected": 1.0,
+        "best_val_loss": 0.09318848995821996,
+        "bf:fill2": 0.36812826904638407,
+        "bf:hypothesis rewording": 0.8651014322590052,
+        "bf:para1": 0.5475908002064966,
+        "bf:typo1": 0.16565772107087273,
+        "bf:typo2": 0.248486581606309,
+        "contra_log_bf": 5.587552385414606,
+        "flip:fill2": 0.01276595744680851,
+        "flip:hypothesis rewording": 0.07595744680851065,
+        "flip:para1": 0.013100436681222707,
+        "flip:typo1": 0.019148936170212766,
+        "flip:typo2": 0.01939655172413793,
+        "mean_log_p_goal": -1.2857435552813496,
+        "mention_bias": 0.7389705882352942,
+        "negation_respected": 0.26102941176470584,
+        "size_kept_named": 1.2341122657793986,
+        "size_kept_omitted": 1.183578161735171,
+        "spearman": 0.9340512198935749,
+        "val_loss_aug_at_best": 0.10048053809537758,
+        "x_ranks_last": 0.2380514705882353
+      },
+      "runs": {
+        "20261124": "R-mlp all-augon-20261124",
+        "20261216": "R-mlp all-augon-20261216"
+      },
+      "spread": {
+        "affirmation_respected": 0.0,
+        "best_val_loss": 1.7361860716991195e-05,
+        "bf:fill2": 4.440892098500626e-16,
+        "bf:hypothesis rewording": 0.14725130761855443,
+        "bf:para1": 0.009203206726159152,
+        "bf:typo1": 1.7763568394002505e-15,
+        "bf:typo2": 0.018406413452319415,
+        "contra_log_bf": 0.10273886806911303,
+        "flip:fill2": 0.0,
+        "flip:hypothesis rewording": 0.03361702127659575,
+        "flip:para1": 0.0,
+        "flip:typo1": 0.01276595744680851,
+        "flip:typo2": 0.01293103448275862,
+        "mean_log_p_goal": 0.03303920683623307,
+        "mention_bias": 0.022058823529411797,
+        "negation_respected": 0.022058823529411742,
+        "size_kept_named": 0.01653492327362671,
+        "size_kept_omitted": 0.05782978052327259,
+        "spearman": 0.006723825557531149,
+        "val_loss_aug_at_best": 0.0015032075758847074,
+        "x_ranks_last": 0.0422794117647059
+      },
+      "values": {
+        "20261124": {
+          "affirmation_respected": 1.0,
+          "best_val_loss": 0.09317980902786147,
+          "bf:fill2": 0.36812826904638385,
+          "bf:hypothesis rewording": 0.7914757784497279,
+          "bf:para1": 0.5521924035695762,
+          "bf:typo1": 0.16565772107087184,
+          "bf:typo2": 0.23928337488014928,
+          "contra_log_bf": 5.638921819449162,
+          "flip:fill2": 0.01276595744680851,
+          "flip:hypothesis rewording": 0.05914893617021277,
+          "flip:para1": 0.013100436681222707,
+          "flip:typo1": 0.01276595744680851,
+          "flip:typo2": 0.01293103448275862,
+          "mean_log_p_goal": -1.3022631586994662,
+          "mention_bias": 0.75,
+          "negation_respected": 0.25,
+          "size_kept_named": 1.2423797274162118,
+          "size_kept_omitted": 1.2124930519968073,
+          "spearman": 0.9306893071148092,
+          "val_loss_aug_at_best": 0.10123214188331993,
+          "x_ranks_last": 0.21691176470588236
+        },
+        "20261216": {
+          "affirmation_respected": 1.0,
+          "best_val_loss": 0.09319717088857846,
+          "bf:fill2": 0.3681282690463843,
+          "bf:hypothesis rewording": 0.9387270860682824,
+          "bf:para1": 0.5429891968434171,
+          "bf:typo1": 0.16565772107087362,
+          "bf:typo2": 0.2576897883324687,
+          "contra_log_bf": 5.536182951380049,
+          "flip:fill2": 0.01276595744680851,
+          "flip:hypothesis rewording": 0.09276595744680852,
+          "flip:para1": 0.013100436681222707,
+          "flip:typo1": 0.02553191489361702,
+          "flip:typo2": 0.02586206896551724,
+          "mean_log_p_goal": -1.2692239518632331,
+          "mention_bias": 0.7279411764705882,
+          "negation_respected": 0.27205882352941174,
+          "size_kept_named": 1.2258448041425851,
+          "size_kept_omitted": 1.1546632714735348,
+          "spearman": 0.9374131326723404,
+          "val_loss_aug_at_best": 0.09972893430743522,
+          "x_ranks_last": 0.25919117647058826
+        }
+      }
+    },
     "broad|off": {
       "mean": {
         "affirmation_respected": 1.0,
@@ -771,6 +971,16 @@
       "pass": false,
       "statement": "no cell changes the negation-respected share by more than 5 points from broad+no-aug",
       "value": {
+        "all|off": {
+          "counts": false,
+          "difference": 0.004595588235294129,
+          "floor": 0.0625
+        },
+        "all|on": {
+          "counts": true,
+          "difference": 0.03400735294117643,
+          "floor": 0.022058823529411742
+        },
         "broad|on": {
           "counts": false,
           "difference": 0.01378676470588236,
@@ -799,5 +1009,8 @@
       }
     }
   ],
-  "source": "C:/Users/admin/OneDrive - National University of Singapore/Robust_likelihood/code/docs/week_dec15_results/metrics_c3.json"
+  "source": [
+    "C:/Users/admin/OneDrive - National University of Singapore/Robust_likelihood/code/docs/week_dec15_results/metrics_c3.json",
+    "C:/Users/admin/OneDrive - National University of Singapore/Robust_likelihood/code/docs/week_dec15_results/metrics_f4.json"
+  ]
 }
