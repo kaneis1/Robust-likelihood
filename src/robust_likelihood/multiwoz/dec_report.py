@@ -356,7 +356,7 @@ def figure_clips(plt, rows_in: list[tuple[str, str, dict]], out: Path) -> list[P
         ax.text(action_only[domain], 1.01, " actions only", transform=ax.get_xaxis_transform(), fontsize=8,
                 color=INK["secondary"], va="bottom")
         ax.set_xlim(left=min(action_only[domain], ax.get_xlim()[0]) - 0.03)
-        ax.set_title(DOMAIN_NAMES[domain], fontsize=9, color=INK["primary"])
+        ax.set_title(DOMAIN_NAMES[domain], fontsize=9, color=INK["primary"], pad=18)  # above "actions only"
         ax.set_xlabel("mean P(true goal)", fontsize=8)
         ax.grid(axis="y", visible=False)
     axes[0].set_yticks(positions)

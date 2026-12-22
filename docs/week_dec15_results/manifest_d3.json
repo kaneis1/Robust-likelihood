@@ -1,0 +1,27 @@
+{
+  "bootstrap": {
+    "replicates": 2000,
+    "seed": 20261215
+  },
+  "elapsed_seconds": 12.9,
+  "finished_at": "2026-12-22T07:09:06Z",
+  "git": {
+    "commit": "0c87887f9b5be74bb0d4856a70f304c56f50ed95",
+    "dirty": false
+  },
+  "kind": "clips-student-swap",
+  "replay": "qwen3_8b",
+  "runs": [
+    "results/multiwoz/20261221T065103Z-student-R-mlp-none-augon-20261124-restaurant+mdkg+vh",
+    "results/multiwoz/20261221T080523Z-student-R-mlp-chat-augon-20261124-restaurant+mdkg+vh",
+    "results/multiwoz/20261221T084926Z-student-R-mlp-none-augon-20261124-mdkg+vh",
+    "results/multiwoz/20261221T090804Z-student-R-mlp-chat-augon-20261124-mdkg+vh",
+    "results/multiwoz/20261221T091941Z-student-R-mlp-none-augon-20261124-restaurant+vh",
+    "results/multiwoz/20261221T092633Z-student-R-mlp-chat-augon-20261124-restaurant+vh",
+    "results/multiwoz/20261221T102044Z-student-R-mlp-none-augon-20261124-restaurant+mdkg",
+    "results/multiwoz/20261221T102917Z-student-R-mlp-chat-augon-20261124-restaurant+mdkg",
+    "results/multiwoz/20261216T064435Z-student-R-mlp-none-augon-20261124",
+    "results/multiwoz/20261216T091645Z-student-R-mlp-chat-augon-20261124"
+  ],
+  "validated_with": "qwen3_0p6b"
+}
