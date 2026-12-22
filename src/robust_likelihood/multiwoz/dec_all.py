@@ -324,7 +324,8 @@ def part_f_markdown(found: dict) -> str:
     audit = found.get("outliers")
     if audit:
         lines += [f"**Outliers** (A2's audit, R-mlp, aug off, seed 20261124): {pct(audit.get('all'))} of the all student's "
-                  f"top 50 have the teacher's T above all's clip; {pct(audit.get('broad'))} for broad.", ""]
+                  f"top 50 have the teacher's T above all's clip, against {pct(audit.get('all_pairs'))} of the 2,355 human pairs; "
+                  f"for broad {pct(audit.get('broad'))}, against {pct(audit.get('broad_pairs'))}.", ""]
     rows = [[row["id"], row["statement"], "pass" if row["pass"] else "fail"] for row in found["predictions"]]
     lines += ["## Prediction scorecard", "", table(["ID", "Prediction", "Result"], rows), "",
               f"**Decision.** {found['decision']['statement'].capitalize()} "
@@ -384,13 +385,14 @@ def run_part_f(root: Path, *, runs: list[Path], out: Path, derived: Path | None 
     f1_manifest = read_json(refscores["all"] / "manifest.json") if "all" in refscores else {}
     tokens = f1_manifest.get("reference_tokens", {})
     a2, f4_out = load("metrics_a2.json"), load("metrics_f4_outliers.json")
-    share = lambda block: _get(block, "students", "R-mlp", "enrichment", "above_clip", "share_top")
+    share = lambda block, key="share_top": _get(block, "students", "R-mlp", "enrichment", "above_clip", key)
     found = {"text": {"pool_size": found_text["pool_size"], "characters": found_text["characters"],
                       "tokens": tokens.get("all"), "broad_tokens": tokens.get("broad")},
              "f1": {"run": refscores["all"].as_posix() if "all" in refscores else None,
                     "planned": f1_manifest.get("planned"), "checks": f1_manifest.get("checks")},
              "f2": f2, "teacher": teacher, "students": grid,
-             "outliers": {"all": share(f4_out), "broad": share(a2)} if f4_out else None}
+             "outliers": {"all": share(f4_out), "broad": share(a2), "all_pairs": share(f4_out, "share_all"),
+                          "broad_pairs": share(a2, "share_all")} if f4_out else None}
     found["predictions"] = part_f_predictions(f3, teacher, f2, grid)
     found["decision"] = decision(found["predictions"])
     found["deviations"] = list(DEVIATIONS)
