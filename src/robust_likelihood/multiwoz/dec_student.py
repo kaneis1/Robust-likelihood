@@ -2,7 +2,7 @@
 augmentation of its training pairs, and its predictions on the B2 negation set.
 
 Reference [Frozen]: under `none`, s = S(x | h); under `chat`, s = S(x | h) - S(x | chat), with S(x | chat)
-from qwen3_base's refscore run. H, sigma and the clip are that reference's (dec_refs.reference_stats: the
+from qwen3_base's refscore run. Part F's `all` routes exactly as chat, from the refscore run that scored it. H, sigma and the clip are that reference's (dec_refs.reference_stats: the
 463 clean texts' own samples, uniform weights, pooled 0.5% / 99.5% quantiles of T). The bin edges and
 centres stay cent1B:6bins'. `broad` is wk_student_data's teacher unchanged.
 
@@ -21,7 +21,7 @@ from pathlib import Path
 
 from robust_likelihood.storage import read_json, read_jsonl, write_json, write_jsonl
 
-REFS = ("none", "broad", "chat")
+REFS = ("none", "broad", "chat", "all")
 AUG_PROBABILITY = 0.5
 
 

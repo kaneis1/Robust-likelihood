@@ -393,3 +393,61 @@ analysis can be audited.
   of restaurant's 22,848. C1's prompt, applied unchanged as frozen, mostly lower-cases short CLIPS commands
   (median 7 words), so only about 4,200 CLIPS samples (24%) have a reworded paraphrase. They pass C1's keep
   rule and are used as they are; the report states it when it discusses augmentation in CLIPS.
+
+## Part D's configuration changed to chat + aug on (22 Dec)
+
+- **The user changed section 5.3's choice** from none + aug on to **chat + aug on** (addendum, "Before
+  Part F"). The reason: the rule's flip score left out hypothesis rewording (none flips 16-18%, chat 8%)
+  and negation (13% against 29%). This replaces the 21 Dec ordering: chat + aug on is Part D's
+  configuration and is reported first. The none + aug on runs, already submitted on 21 Dec, are kept and
+  reported second, for comparison. `metrics_c.json` keeps the rule's recorded choice (none|on); the report
+  names the user's choice.
+- The addendum is saved as `docs/week_dec15_plan_addendum_all.md` (it arrived as
+  `docs/week_dec15-addendum.md`).
+
+## Part F interpretations (fixed 22 Dec, before any Part F result)
+
+- **The all text.** `ref-all-build` builds it from `food_pool(load_goals(raw))`, alphabetical, joined by
+  `hypotheses.join_names` (", " and ", or " before the last): 91 foods, 1,208 characters. It is written to
+  `data/multiwoz/derived/ref_all.json`, because the raw corpus is not on the cluster. The Qwen3 tokenizer
+  is not cached locally, so the F1 run's manifest records the token count.
+- **F1.** `sim-score --model qwen3_base --format F --parts refscore,negscore --refs all --samples-dir
+  <Phase 2 run>`. Only `all` is scored, so a refscore group's batch holds 2 sequences (B1's held 4, chat
+  and help), and a negscore unit's batch holds its hypothesis rows and its `all` rows (B2's also held
+  broad, chat and help). Every `all` comparison stays inside F1's own batches.
+- **Which run gives a reference.** Each reference comes from the newest finished full sim-dec run of
+  qwen3_base·F that scored it (its manifest's `references`): chat and help from B1/B2's run, all from F1's.
+  On the negation set the `all` teacher uses F1's hypothesis rows, co-batched with its `all` rows; every
+  other scorer keeps B2's run.
+- **F3.** `dec-refs --refs none,broad,chat,help,all --name metrics_f3` writes `metrics_f3.json`;
+  `metrics_b.json` stays Part B's. Check: the none, broad, chat and help blocks of `metrics_f3` equal
+  `metrics_b`'s. `dec-binning --ref all` runs A1's sweep (every width, 20 offsets) on T under all (H and
+  sigma from `reference_stats`), over B3's cells, and writes `metrics_f3_binning.json`; `metrics_a1` stays.
+- **F2.** Human turns: S(u | h) for h in the item's `posterior_classes` from Phase 2's human scores;
+  S(u | broad) is Phase 2's broad|impl row (itself one of the classes); S(u | chat) and S(u | all) are
+  refscore's human rows. Samples: every usable sample of the clean texts with xscore rows (week of 24 Nov:
+  the first 32 samples of each text under every other text of its item); S_avg over its own text (S from
+  `lm_samples`) and its cross texts; S(x | broad) is S_broad, chat and all from refscore. Pearson,
+  Spearman (average ranks for ties), and the mean of S(x | ref) - S_avg(x).
+- **F4.** `student-train --ref all` routes as chat: S(x | all) of the samples from F1's refscore, H, sigma
+  and clip from `reference_stats`, cent1B:6bins edges. `--refscore` may now be left out under chat or
+  all; the newest finished full sim-dec run of qwen3_base·F that scored the reference is then used.
+  Labels `R-mlp all-aug{off,on}-{seed}`.
+- **Evaluation.** `student-eval` of the 4 runs writes `metrics_f4.json` (the addendum's `metrics_f`,
+  renamed because Part F's report writes `metrics_f.json`). `dec-grid` reads `metrics_c3.json` and
+  `metrics_f4.json` together and adds all|off and all|on; `part_d_config` reads only the none and chat
+  cells, so section 5.3's recorded choice cannot change (a test checks it).
+- **dec-outliers** on all off 20261124 writes `metrics_f4_outliers.json`. T is the teacher's under the
+  student's own reference: s = S - S(u | all), with all's H, sigma and clip from the student's scheme.
+  The teacher-idiosyncratic check compares with OSim's and UserLM's broad-centered T, another scale, so
+  it is left out (None) for a student whose reference is not broad.
+- **P-F3.** Over the 235 turns: all's Spearman > broad's, and all's >= 0.9.
+- **P-F4.** typo1 bin change at w = 1 (1 - bin agreement, fixed edges): all's <= broad's + 2 points.
+- **P-F5's noise floor** is section 5.3's: per metric, the larger of the two cells' seed spreads and 0.5
+  points. Each all cell is compared with the broad cell of the same aug, on the five flip rates and
+  negation respected. The two level checks use the all cell's seed mean: size kept (named) >= 1.2,
+  contradiction log BF >= 5.5.
+  "Match" is two-sided: |all - broad| <= the floor, so a difference beyond it fails even in all's favour;
+  the report shows each difference with its sign.
+- **The decision** (all replaces broad if P-F1, P-F2, P-F4 and P-F5 pass) is recorded here and in
+  `part_f.md` either way.

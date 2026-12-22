@@ -235,10 +235,13 @@ def sim_score(
     now: datetime | None = None,
     samples_dir: Path | None = None,
     hsample_limit: int | None = None,
+    refs: list[str] | None = None,
 ) -> dict:
     """One (model, format) run. items and samples shrink a run for smoke tests (hsample_limit keeps the
     first hsample units); tokenizer and model may be passed in (tests), otherwise they are loaded at the
-    pinned revision. samples_dir is the Phase 2 run whose samples xscore scores."""
+    pinned revision. samples_dir is the Phase 2 run whose samples xscore scores. refs (refscore, negscore)
+    names the reference texts to score, `all` included (Part F, dec_all); the default is every text of
+    week_dec15.references, as Part B ran it."""
     from robust_likelihood.lmcore import load_model, pick_device, sampling_config, sampling_is_exact, surprisals, text_seed
 
     config = load_sim_config(root)
@@ -268,6 +271,11 @@ def sim_score(
     claims = load_claims_config(root)
     centering_text = claims["centering_text"]
     derived = derived or root / DERIVED_DIR
+    if refs is not None:
+        from robust_likelihood.multiwoz.dec_all import select_references
+
+        references = select_references(references, list(refs), derived)
+        ref_texts = {name: text for name, text in references.items() if name != "broad"}
     probe = read_jsonl(derived / "probe.jsonl")
     subset = json.loads((derived / "robustness_subset.json").read_text(encoding="utf-8"))
     plan = score_plan(probe, read_jsonl(derived / "rewrites.jsonl"), subset, centering_text, include_fail, items)
@@ -362,6 +370,8 @@ def sim_score(
     }
     if dec_run:
         manifest.update({"references": references,
+                         "reference_tokens": {name: len(tokenizer(text, add_special_tokens=False)["input_ids"])
+                                              for name, text in references.items()},
                          "refscore_groups": len(plan["refscore"]["groups"]) if "refscore" in parts else None,
                          "negscore_units": len(plan["negscore"]) if "negscore" in parts else None})
     write_json(run_dir / "manifest.json", manifest)

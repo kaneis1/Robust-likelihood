@@ -21,6 +21,11 @@ Tags [definitions fixed before any result]:
 Who is wrong: OSim-8B-Mid's and UserLM-8B's own centered T on the same pair, each with its own pool
 statistics (cent, 463 texts, uniform weights, from its Phase 2 run). A pair is "teacher idiosyncratic" when
 the student is closer than the teacher to both.
+
+Part F (another reference): for a student trained under none, chat or all, T is its teacher's under that
+reference, s = S(u | h) - S(u | ref) with the student's own scheme (H, sigma, clip); S(u | ref) is the human
+row of the student's refscore run (0 under none). The other two models' T is broad-centered, another scale,
+so the teacher-idiosyncratic check is left out (None) for such a student.
 """
 
 from __future__ import annotations
@@ -31,6 +36,7 @@ import statistics
 from pathlib import Path
 
 from robust_likelihood.multiwoz.claim1 import ORIGINAL, ItemBoot
+from robust_likelihood.multiwoz.dec_binning import manifest_name
 from robust_likelihood.multiwoz.wk_student_eval import student_values
 from robust_likelihood.storage import read_json, read_jsonl
 
@@ -80,8 +86,10 @@ def percentile_bounds(values: list[float]) -> tuple[float, float] | None:
     return cuts[0], cuts[98]
 
 
-def pair_tags(root: Path, derived: Path, phase2: Path, scheme: dict, foods: set[str]) -> tuple[dict, dict]:
-    """(item, hyp_key) -> set of tags for every clean human pair, and per-pair facts (text, utterance, S, T)."""
+def pair_tags(root: Path, derived: Path, phase2: Path, scheme: dict, foods: set[str],
+              ref_of: dict[str, float] | None = None) -> tuple[dict, dict]:
+    """(item, hyp_key) -> set of tags for every clean human pair, and per-pair facts (text, utterance, S, T).
+    ref_of: item -> S(u | ref) of another reference (Part F); default broad|impl's own score."""
     from robust_likelihood.clips.perturb import NEGATIONS
     from robust_likelihood.multiwoz.perturb import load_lexicon
     from robust_likelihood.multiwoz.typv0 import Inputs
@@ -101,7 +109,8 @@ def pair_tags(root: Path, derived: Path, phase2: Path, scheme: dict, foods: set[
         meta = items[item]
         score = scores[(item, key)]
         found = set()
-        t = (score["S"] - scores[(item, "broad|impl")]["S"] - scheme["H"]) / scheme["sigma"]
+        reference = scores[(item, "broad|impl")]["S"] if ref_of is None else ref_of[item]
+        t = (score["S"] - reference - scheme["H"]) / scheme["sigma"]
         if t > high:
             found.add("above_clip")
         if t < low:
@@ -176,7 +185,19 @@ def run_dec_outliers(root: Path, *, runs: list[Path], phase2: Path, others: dict
     manifests = {path: read_json(path / "manifest.json") for path in runs}
     first = next(iter(manifests.values()))
     scheme, foods = first["scheme"], set(first["held_out_foods"])
-    tags, extra = pair_tags(root, derived, phase2, scheme, foods)
+    ref = first.get("ref", "broad")
+    if any(manifest.get("ref", "broad") != ref for manifest in manifests.values()):
+        raise ValueError("dec-outliers compares students of one reference at a time")
+    ref_of = None
+    if ref == "none":
+        ref_of = _ZeroRef()
+    elif ref != "broad":
+        refscore = Path(first["refscore"])
+        ref_of = {row["item_id"]: row["S"] for row in read_jsonl(refscore / "refscore.jsonl")
+                  if row["ref"] == ref and row["source"] == "human"}
+    if ref != "broad":
+        others = {}  # broad-centered T of the other models: another scale
+    tags, extra = pair_tags(root, derived, phase2, scheme, foods, ref_of)
     facts = extra["facts"]
     pairs = sorted(tags)
     clean_ids = sorted({item for item, _ in pairs})
@@ -214,13 +235,13 @@ def run_dec_outliers(root: Path, *, runs: list[Path], phase2: Path, others: dict
                      "other_T": {label: other[label].get((item, key)) for label in other},
                      "teacher_idiosyncratic": flag}
                     for (item, key), flag in zip(top, idiosyncratic)],
-            "teacher_idiosyncratic_share": sum(idiosyncratic) / len(top),
+            "teacher_idiosyncratic_share": sum(idiosyncratic) / len(top) if other else None,
             "enrichment": found,
         }
     names = sorted(tops)
     overlap = {f"{a}|{b}": jaccard(tops[a], tops[b]) for i, a in enumerate(names) for b in names[i + 1:]}
     examples = worked_examples(students.get("R-mlp"), facts)
-    result = {"scheme": scheme, "held_out_foods": sorted(foods), "pairs": len(pairs), "long_cut_tokens": extra["long_cut"],
+    result = {"scheme": scheme, "ref": ref, "held_out_foods": sorted(foods), "pairs": len(pairs), "long_cut_tokens": extra["long_cut"],
               "tag_counts": {name: sum(1 for found in tags.values() if name in found)
                              for name in sorted({tag for found in tags.values() for tag in found})},
               "students": students, "jaccard": overlap, "examples": examples,
@@ -231,7 +252,13 @@ def run_dec_outliers(root: Path, *, runs: list[Path], phase2: Path, others: dict
     return result
 
 
-def run_dec_outliers_cli(root: Path, *, students: list[Path], runs: list[Path], out: Path) -> dict:
+class _ZeroRef(dict):
+    def __missing__(self, key):
+        return 0.0
+
+
+def run_dec_outliers_cli(root: Path, *, students: list[Path], runs: list[Path], out: Path,
+                         name: str = "metrics_a2") -> dict:
     """dec-outliers: the student runs given, the teacher's and the two other models' Phase 2 runs discovered."""
     import time
     from datetime import datetime, timezone
@@ -245,13 +272,13 @@ def run_dec_outliers_cli(root: Path, *, students: list[Path], runs: list[Path], 
     result = run_dec_outliers(root, runs=students, phase2=phase2["qwen3_base|F"],
                               others={label: phase2[label] for label in OTHER_MODELS})
     out.mkdir(parents=True, exist_ok=True)
-    write_json(out / "metrics_a2.json", result)
+    write_json(out / f"{name}.json", result)
     manifest = {"kind": "dec-outliers", "git": git_state(root), "students": [path.as_posix() for path in students],
                 "phase2": phase2["qwen3_base|F"].as_posix(), "others": result["others"],
                 "bootstrap": {"replicates": REPLICATES, "seed": SEED},
                 "finished_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                 "elapsed_seconds": round(time.monotonic() - clock, 1)}
-    write_json(out / "manifest_a2.json", manifest)
+    write_json(out / f"{manifest_name(name)}.json", manifest)
     return {"out": str(out), "jaccard": result["jaccard"],
             "predictions": [{key: row[key] for key in ("id", "pass", "value")} for row in result["predictions"]],
             "elapsed_seconds": manifest["elapsed_seconds"]}

@@ -44,6 +44,11 @@ KINDS = UTTERANCE_KINDS + ("hrewording",)
 DECOMPOSED = ("para1", "typo1", "hrewording")
 
 
+def manifest_name(name: str) -> str:
+    """metrics_x -> manifest_x; any other name gets a _manifest suffix, so the two files never collide."""
+    return "manifest_" + name[len("metrics_"):] if name.startswith("metrics_") else f"{name}_manifest"
+
+
 # ---------------------------------------------------------------- bins
 
 
@@ -352,7 +357,23 @@ def reproduction(result: dict, abc: dict) -> dict:
     return {"rows": rows, "all_match": bool(rows) and all(row["match"] for row in rows)}
 
 
-def run_dec_binning(root: Path, *, runs: list[Path], out: Path, derived: Path | None = None) -> dict:
+def reference_t(root: Path, runs: list[Path], phase2: Path, uperturb: Path, ref: str,
+                derived: Path | None = None) -> tuple[dict, float, float, object]:
+    """T under another reference (Part F: all) over B3's cells, with that reference's H and sigma
+    (dec_refs.reference_stats) and the typv0 Inputs."""
+    from robust_likelihood.multiwoz.dec_refs import RefInputs, dec_ref_runs, reference_stats, t_values
+
+    refscores = dec_ref_runs(runs).get("qwen3_base|F", {}).get("refscore", {})
+    if ref not in ("none",) and ref not in refscores:
+        raise ValueError(f"no finished refscore run for qwen3_base|F scored {ref}")
+    data = RefInputs(root, phase2, uperturb, {ref: refscores[ref]} if ref in refscores else {}, derived, wanted=[ref])
+    stats = reference_stats(data.samples, ref)
+    return t_values(data.cells, ref, stats), stats["H"], stats["sigma"], data.inputs
+
+
+def run_dec_binning(root: Path, *, runs: list[Path], out: Path, derived: Path | None = None,
+                    ref: str | None = None, name: str = "metrics_a1") -> dict:
+    """A1's sweep under cent1B's reference (broad|impl), or under ref (Part F: all), to <name>.json."""
     import time
     from datetime import datetime, timezone
 
@@ -365,22 +386,28 @@ def run_dec_binning(root: Path, *, runs: list[Path], out: Path, derived: Path | 
     clock = time.monotonic()
     phase2 = discover(runs)["qwen3_base|F"]
     uperturb = discover_week(runs)["qwen3_base|F"]["uperturb"]
-    t_of, mean, spread, inputs = teacher_t(root, phase2, uperturb, derived)
+    other = ref not in (None, "broad")
+    if other:
+        t_of, mean, spread, inputs = reference_t(root, runs, phase2, uperturb, ref, derived)
+    else:
+        t_of, mean, spread, inputs = teacher_t(root, phase2, uperturb, derived)
     metas = item_meta(inputs.items, inputs.probe)
     items = sorted(inputs.clean)
     result = sweep(t_of, mean, spread, metas, items, ItemBoot(items, REPLICATES, SEED))
+    result["ref"] = ref or "broad"
     abc_path = root / "docs" / "week_nov24_results" / "metrics_abc.json"
-    result["reproduction"] = reproduction(result, read_json(abc_path)) if abc_path.exists() else None
-    result["predictions"] = predictions(result)
+    # The reproduction of last week's numbers and P-A1..P-A3 belong to broad (cent1B) alone.
+    result["reproduction"] = reproduction(result, read_json(abc_path)) if abc_path.exists() and not other else None
+    result["predictions"] = [] if other else predictions(result)
     out.mkdir(parents=True, exist_ok=True)
-    write_json(out / "metrics_a1.json", result)
-    manifest = {"kind": "dec-binning", "git": git_state(root),
+    write_json(out / f"{name}.json", result)
+    manifest = {"kind": "dec-binning", "git": git_state(root), "ref": ref or "broad",
                 "inputs": {"phase2": phase2.as_posix(), "uperturb": uperturb.as_posix()},
                 "bootstrap": {"replicates": REPLICATES, "seed": SEED}, "posterior_draw_seed": POSTERIOR_SEED,
                 "offsets": {"count": OFFSETS, "seed": SEED}, "widths": list(WIDTHS),
                 "finished_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                 "elapsed_seconds": round(time.monotonic() - clock, 1)}
-    write_json(out / "manifest_a1.json", manifest)
+    write_json(out / f"{manifest_name(name)}.json", manifest)
     return {"out": str(out), "reproduction_all_match": result["reproduction"] and result["reproduction"]["all_match"],
             "predictions": [{key: row[key] for key in ("id", "pass")} for row in result["predictions"]],
             "elapsed_seconds": manifest["elapsed_seconds"]}

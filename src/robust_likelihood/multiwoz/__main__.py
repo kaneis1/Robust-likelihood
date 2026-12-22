@@ -210,6 +210,9 @@ def main(argv: list[str] | None = None) -> int:
     score_parser.add_argument("--device", default=None)
     score_parser.add_argument("--batch-size", type=int, default=32)
     score_parser.add_argument("--label", default=None)
+    score_parser.add_argument("--refs", default=None,
+                              help="refscore, negscore: comma-separated reference texts to score, e.g. all (Part F); "
+                                   "default: every text of week_dec15.references")
     for command, text in (("typ-quantile", "week of 24 Nov Part C: quantile-bin typicality from saved samples"),
                           ("wk-analyze", "week of 24 Nov Parts A-C: metrics from the uperturb, hsample, Phase 2 runs")):
         week_parser = sub.add_parser(command, help=text)
@@ -224,11 +227,13 @@ def main(argv: list[str] | None = None) -> int:
     student_parser.add_argument("--device", default=None)
     student_parser.add_argument("--limit", type=int, default=None, help="smoke run: only the first N training pairs")
     student_parser.add_argument("--eval-every", type=int, default=None)
-    student_parser.add_argument("--ref", default="broad", choices=["none", "broad", "chat"],
+    student_parser.add_argument("--ref", default="broad", choices=["none", "broad", "chat", "all"],
                                 help="week of 15 Dec C2: the teacher's reference (default: last week's broad)")
     student_parser.add_argument("--aug", default="off", choices=["off", "on"], help="week of 15 Dec C2: augmentation")
     student_parser.add_argument("--seed", type=int, default=None, help="training seed (default 20261124)")
-    student_parser.add_argument("--refscore", default=None, help="--ref chat: qwen3_base's sim-dec refscore run")
+    student_parser.add_argument("--refscore", default=None,
+                                help="--ref chat or all: qwen3_base's sim-dec refscore run (default: the newest finished "
+                                     "full one that scored the reference)")
     student_parser.add_argument("--domains", default=None,
                                 help="week of 15 Dec D2: comma-separated of restaurant, mdkg, vh (default restaurant)")
     student_parser.add_argument("--clips-samples", default=None,
@@ -253,21 +258,35 @@ def main(argv: list[str] | None = None) -> int:
     binning_parser.add_argument("--runs", nargs="*", default=None,
                                 help="sim-score and sim-week run folders (default: every folder of results/multiwoz)")
     binning_parser.add_argument("--out", default=dec_out)
+    binning_parser.add_argument("--ref", default=None, help="Part F: another reference, e.g. all (default: broad, cent1B)")
+    binning_parser.add_argument("--name", default=None,
+                                help="output file name, without .json (default: metrics_a1; metrics_f3_binning under --ref all)")
     outliers_parser = sub.add_parser("dec-outliers", help="week of 15 Dec A2: the students' 50 worst pairs, tagged")
     outliers_parser.add_argument("--runs", nargs="+", required=True, help="the student run folders")
     outliers_parser.add_argument("--phase2", nargs="*", default=None,
                                  help="sim-score run folders (default: every folder of results/multiwoz)")
     outliers_parser.add_argument("--out", default=dec_out)
+    outliers_parser.add_argument("--name", default="metrics_a2", help="output file name, without .json (Part F: metrics_f4_outliers)")
     neg_parser = sub.add_parser("neg-build", help="week of 15 Dec B2: the negation units (raw corpus for the food pool)")
     neg_parser.add_argument("--raw", default=str(RAW_DIR))
+    all_parser = sub.add_parser("ref-all-build", help="week of 15 Dec F1: the all reference text (raw corpus for the food pool)")
+    all_parser.add_argument("--raw", default=str(RAW_DIR))
     refs_parser = sub.add_parser("dec-refs", help="week of 15 Dec B3: the references compared, and the negation set")
     refs_parser.add_argument("--runs", nargs="*", default=None,
                              help="sim-score, sim-week and sim-dec run folders (default: every folder of results/multiwoz)")
     refs_parser.add_argument("--students", nargs="*", default=[], help="student run folders (negation predictions)")
     refs_parser.add_argument("--out", default=dec_out)
+    refs_parser.add_argument("--refs", default=None,
+                             help="comma-separated references to compare (default: every one with scores); Part F adds all")
+    refs_parser.add_argument("--name", default="metrics_b", help="output file name, without .json (Part F: metrics_f3)")
     grid_parser = sub.add_parser("dec-grid", help="week of 15 Dec C3: the R-mlp grid from student-eval --negation")
-    grid_parser.add_argument("--metrics", default=str(Path("docs") / "week_dec15_results" / "metrics_c3.json"))
+    grid_parser.add_argument("--metrics", nargs="+", default=[str(Path("docs") / "week_dec15_results" / "metrics_c3.json")],
+                             help="student-eval outputs, read together (Part F: metrics_c3.json metrics_f4.json)")
     grid_parser.add_argument("--out", default=dec_out)
+    part_f_parser = sub.add_parser("part-f", help="week of 15 Dec Part F: F2, the predictions and part_f.md (CPU)")
+    part_f_parser.add_argument("--runs", nargs="*", default=None,
+                               help="sim-score, sim-week and sim-dec run folders (default: every folder of results/multiwoz)")
+    part_f_parser.add_argument("--out", default=dec_out)
     dec_report_parser = sub.add_parser("dec-report", help="week of 15 Dec: summary.md, five figures and the scorecard")
     dec_report_parser.add_argument("--out", default=dec_out)
     dec_report_parser.add_argument("--no-figures", action="store_true")
@@ -577,7 +596,7 @@ def _dispatch(args) -> int:
                             include_fail=True if args.include_fail else None, batch_size=args.batch_size,
                             dtype=args.dtype, device=args.device, label=args.label, items=items,
                             samples_dir=Path(args.samples_dir) if args.samples_dir else None,
-                            hsample_limit=args.hsample_limit)
+                            hsample_limit=args.hsample_limit, refs=args.refs.split(",") if args.refs else None)
         print(json.dumps(summary, indent=2))
         return 0
     if args.command in ("typ-quantile", "wk-analyze"):
@@ -598,11 +617,19 @@ def _dispatch(args) -> int:
 
             clips_samples = clips_samples or newest(root, "hsample")
             clips_xscore = clips_xscore or newest(root, "xscore")
+        refscore = Path(args.refscore) if args.refscore else None
+        if refscore is None and args.ref in ("chat", "all"):
+            from robust_likelihood.multiwoz.dec_refs import dec_ref_runs
+
+            refscore = dec_ref_runs(_result_runs(root)).get("qwen3_base|F", {}).get("refscore", {}).get(args.ref)
+            if refscore is None:
+                raise SystemExit(f"--ref {args.ref}: no finished refscore run of qwen3_base|F scored it; pass --refscore")
+            print(f"refscore run for {args.ref}: {refscore}")
         summary = student_train(root, args.run, scheme_choice=args.scheme, phase2=Path(args.phase2),
                                 xscore_dir=Path(args.xscore), device=args.device, limit=args.limit,
                                 settings={"eval_every": args.eval_every} if args.eval_every else None,
                                 ref=args.ref, aug=args.aug, seed=args.seed,
-                                refscore=Path(args.refscore) if args.refscore else None,
+                                refscore=refscore,
                                 domains=domains, clips_samples=clips_samples, clips_xscore=clips_xscore)
         print(json.dumps(summary, indent=2))
         return 0
@@ -624,14 +651,22 @@ def _dispatch(args) -> int:
         from robust_likelihood.multiwoz.dec_binning import run_dec_binning
 
         runs = [Path(path) for path in args.runs] if args.runs else _result_runs(root)
-        print(json.dumps(run_dec_binning(root, runs=runs, out=root / args.out), indent=2, ensure_ascii=False))
+        name = args.name or ("metrics_a1" if args.ref in (None, "broad") else f"metrics_f3_binning_{args.ref}"
+                             if args.ref != "all" else "metrics_f3_binning")
+        print(json.dumps(run_dec_binning(root, runs=runs, out=root / args.out, ref=args.ref, name=name),
+                         indent=2, ensure_ascii=False))
         return 0
     if args.command == "dec-outliers":
         from robust_likelihood.multiwoz.dec_outliers import run_dec_outliers_cli
 
         runs = [Path(path) for path in args.phase2] if args.phase2 else _result_runs(root)
         print(json.dumps(run_dec_outliers_cli(root, students=[Path(path) for path in args.runs], runs=runs,
-                                              out=root / args.out), indent=2, ensure_ascii=False))
+                                              out=root / args.out, name=args.name), indent=2, ensure_ascii=False))
+        return 0
+    if args.command == "ref-all-build":
+        from robust_likelihood.multiwoz.dec_all import run_ref_all_build
+
+        print(json.dumps(run_ref_all_build(root, raw=root / args.raw), indent=2))
         return 0
     if args.command == "neg-build":
         from robust_likelihood.multiwoz.dec_negation import run_neg_build
@@ -643,12 +678,19 @@ def _dispatch(args) -> int:
 
         runs = [Path(path) for path in args.runs] if args.runs else _result_runs(root)
         print(json.dumps(run_dec_refs(root, runs=runs, students=[Path(path) for path in args.students],
-                                      out=root / args.out), indent=2, ensure_ascii=False))
+                                      out=root / args.out, refs=args.refs.split(",") if args.refs else None,
+                                      name=args.name), indent=2, ensure_ascii=False))
         return 0
     if args.command == "dec-grid":
         from robust_likelihood.multiwoz.dec_grid import run_dec_grid
 
-        print(json.dumps(run_dec_grid(root, metrics=root / args.metrics, out=root / args.out), indent=2))
+        print(json.dumps(run_dec_grid(root, metrics=[root / path for path in args.metrics], out=root / args.out), indent=2))
+        return 0
+    if args.command == "part-f":
+        from robust_likelihood.multiwoz.dec_all import run_part_f
+
+        runs = [Path(path) for path in args.runs] if args.runs else _result_runs(root)
+        print(json.dumps(run_part_f(root, runs=runs, out=root / args.out), indent=2, ensure_ascii=False))
         return 0
     if args.command == "dec-report":
         from robust_likelihood.multiwoz.dec_report import run_dec_report

@@ -292,8 +292,8 @@ def student_train(
     clips_domains = [domain for domain in CLIPS_DOMAINS if domain in domains]
     if clips_domains and (clips_samples is None or clips_xscore is None):
         raise ValueError("a CLIPS domain needs the clips hsample and xscore runs")
-    if clips_samples is not None and ref == "broad":
-        raise ValueError("broad has no CLIPS counterpart; a CLIPS domain trains under none or chat")
+    if clips_samples is not None and ref in ("broad", "all"):
+        raise ValueError(f"{ref} has no CLIPS counterpart; a CLIPS domain trains under none or chat")
     spec = RUNS[run]
     settings = dict(SETTINGS, **(settings or {}))
     if seed is not None:

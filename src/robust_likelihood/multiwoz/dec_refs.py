@@ -11,6 +11,8 @@ Where each S(x | r) comes from (qwen3_base·F):
 - broad: Phase 2 (the broad|impl probe row, the samples' S_broad), urewrite's broad row, uperturb's
   co-batched broad row;
 - chat, help: the refscore run (samples, human turns, and the co-batched uperturb and urewrite groups).
+- all (Part F, dec_all): its own refscore run. Each reference comes from the newest finished full sim-dec run
+  that scored it (dec_ref_runs), so a later run that scores only `all` leaves chat and help where they were.
 The original turn's cells use the human score of the reference; para1 and para2 rewrites and the uperturb
 units use their group's (an uperturb original its co-batched S_orig). Hypothesis rewording keeps the
 original turn, so its reference score.
@@ -25,11 +27,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from robust_likelihood.multiwoz.claim1 import H_KINDS, ORIGINAL, ItemBoot, item_meta, posterior_classes
-from robust_likelihood.multiwoz.dec_binning import CO_BATCHED, KINDS, SEED, binned, scheme, sweep
+from robust_likelihood.multiwoz.dec_binning import CO_BATCHED, KINDS, SEED, binned, manifest_name, scheme, sweep
 from robust_likelihood.storage import read_json, read_jsonl, write_json
 
 REPLICATES = 2000
-REFS = ("none", "broad", "chat", "help")
+REFS = ("none", "broad", "chat", "help", "all")
 BROAD = "broad|impl"
 REF_KINDS = ("para1", "para2")
 CLIP = (0.005, 0.995)
@@ -52,19 +54,47 @@ def discover_dec(run_dirs: list[Path]) -> dict[str, dict[str, Path]]:
     return found
 
 
+def dec_ref_runs(run_dirs: list[Path]) -> dict[str, dict[str, dict[str, Path]]]:
+    """label -> part -> reference -> the newest finished full sim-dec run that scored that reference in that part
+    (its manifest's references; refscore never scores broad, which is Phase 2's own)."""
+    found: dict[str, dict[str, dict[str, Path]]] = {}
+    for run_dir in sorted(run_dirs):
+        path = run_dir / "manifest.json"
+        if not path.exists() or run_dir.name.endswith("-smoke"):
+            continue
+        manifest = read_json(path)
+        if manifest.get("kind") != "sim-dec" or "finished_at" not in manifest or manifest.get("items"):
+            continue
+        label = f"{manifest['model_key']}|{manifest['format']}"
+        for part in manifest["parts"]:
+            for name in manifest.get("references", {}):
+                if part == "refscore" and name == "broad":
+                    continue
+                found.setdefault(label, {}).setdefault(part, {})[name] = run_dir
+    return found
+
+
 # ---------------------------------------------------------------- inputs
 
 
 class RefInputs:
     """Every cell and sample of the teacher with its raw S and its S under each reference."""
 
-    def __init__(self, root: Path, phase2: Path, uperturb: Path, refscore: Path, derived: Path | None = None):
+    def __init__(self, root: Path, phase2: Path, uperturb: Path, refscore: Path | dict[str, Path],
+                 derived: Path | None = None, wanted: list[str] | None = None):
+        """refscore: one run (every reference it scored) or reference -> run; wanted restricts refs()."""
         from robust_likelihood.multiwoz.typv0 import Inputs
 
         inputs = Inputs(root, phase2, [phase2], derived, model_key="qwen3_base")
         self.inputs = inputs
+        self.wanted = wanted
         pool = set(inputs.pool)
-        rows = read_jsonl(refscore / "refscore.jsonl")
+        if isinstance(refscore, dict):
+            rows = []
+            for run_dir in sorted(set(refscore.values())):
+                rows += [row for row in read_jsonl(run_dir / "refscore.jsonl") if refscore.get(row["ref"]) == run_dir]
+        else:
+            rows = read_jsonl(refscore / "refscore.jsonl")
         human = {(row["item_id"], row["ref"]): row["S"] for row in rows if row["source"] == "human"}
         sampled = {(row["text"], row["sample"], row["ref"]): row["S"] for row in rows if row["source"] == "sample"}
         grouped = {(row["source"], row["item_id"], row["kind"], row["ref"]): (row["S_orig"], row["S"]) for row in rows
@@ -123,7 +153,8 @@ class RefInputs:
                                                    for name in names}}
 
     def refs(self) -> list[str]:
-        return [ref for ref in REFS if ref in ("none", "broad") or ref in self.names]
+        found = [ref for ref in REFS if ref in ("none", "broad") or ref in self.names]
+        return found if self.wanted is None else [ref for ref in found if ref in self.wanted]
 
 
 def reference_stats(samples: dict[str, list[dict]], ref: str) -> dict:
@@ -226,19 +257,30 @@ def compare_references(root: Path, data: RefInputs, derived: Path | None = None)
 # ---------------------------------------------------------------- B2
 
 
-def negation_scorers(neg_runs: dict[str, Path], ref_stats: dict[str, dict], students: list[Path]) -> dict:
-    """name -> score(unit_id, variant, hyp) for every scorer of the negation set."""
+def negation_scorers(neg_runs: dict[str, Path], ref_stats: dict[str, dict], students: list[Path],
+                     ref_runs: dict[str, Path] | None = None) -> dict:
+    """name -> score(unit_id, variant, hyp) for every scorer of the negation set. ref_runs (reference -> run)
+    gives qwen3_base's teacher under a reference from the run that scored it, its hypothesis rows included
+    (co-batched with its reference rows); without it, or for none, the label's own run."""
     from robust_likelihood.multiwoz.wk_student_eval import student_values
 
     found = {}
+    tables: dict[Path, dict] = {}
+
+    def table_of(run_dir: Path) -> dict:
+        if run_dir not in tables:
+            tables[run_dir] = {(row["unit_id"], row["variant"], row["hyp"]): row["S"]
+                               for row in read_jsonl(run_dir / "negscore.jsonl")}
+        return tables[run_dir]
+
     for label, run_dir in sorted(neg_runs.items()):
-        rows = read_jsonl(run_dir / "negscore.jsonl")
-        raw = {(row["unit_id"], row["variant"], row["hyp"]): row["S"] for row in rows}
+        raw = table_of(run_dir)
         found[f"raw {label}"] = (lambda table: lambda unit, variant, hyp: None if (unit, variant, hyp) not in table
                                  else -table[(unit, variant, hyp)])(raw)
         if not label.startswith("qwen3_base"):
             continue
         for ref, stats in ref_stats.items():
+            raw = table_of((ref_runs or {}).get(ref, run_dir))
             ref_of = {(unit, variant): (0.0 if ref == "none" else raw.get((unit, variant, f"ref:{ref}")))
                       for unit, variant, _ in raw}
             t_of = {key: (value - ref_of[key[:2]] - stats["H"]) / stats["sigma"] for key, value in raw.items()
@@ -295,7 +337,9 @@ def predictions(result: dict) -> list[dict]:
     return found
 
 
-def run_dec_refs(root: Path, *, runs: list[Path], students: list[Path], out: Path, derived: Path | None = None) -> dict:
+def run_dec_refs(root: Path, *, runs: list[Path], students: list[Path], out: Path, derived: Path | None = None,
+                 refs: list[str] | None = None, name: str = "metrics_b") -> dict:
+    """B3 and B2's metrics, written to <name>.json and its manifest (Part F: --refs ... all --name metrics_f3)."""
     from robust_likelihood.multiwoz import DERIVED_DIR
     from robust_likelihood.multiwoz.dec_negation import UNITS_FILE, negation_metrics
     from robust_likelihood.multiwoz.jev_run import git_state
@@ -306,28 +350,40 @@ def run_dec_refs(root: Path, *, runs: list[Path], students: list[Path], out: Pat
     derived = derived or root / DERIVED_DIR
     phase2 = discover(runs)["qwen3_base|F"]
     uperturb = discover_week(runs)["qwen3_base|F"]["uperturb"]
-    dec = discover_dec(runs)
-    refscore = dec.get("qwen3_base|F", {}).get("refscore")
-    if refscore is None:
+    by_ref = dec_ref_runs(runs).get("qwen3_base|F", {})
+    refscores = dict(by_ref.get("refscore", {}))
+    if not refscores:
         raise ValueError("no finished refscore run for qwen3_base|F in the runs given")
-    data = RefInputs(root, phase2, uperturb, refscore, derived)
+    missing = [ref for ref in (refs or []) if ref not in ("none", "broad") and ref not in refscores]
+    if missing:
+        raise ValueError(f"no finished refscore run for qwen3_base|F scored {missing}")
+    if refs is not None:
+        refscores = {ref: path for ref, path in refscores.items() if ref in refs}
+    data = RefInputs(root, phase2, uperturb, refscores, derived, wanted=refs)
     result: dict = {"references": compare_references(root, data, derived)}
     ref_stats = {ref: block["stats"] for ref, block in result["references"]["references"].items()}
-    neg_runs = {label: parts["negscore"] for label, parts in dec.items() if "negscore" in parts}
+    # Each label's own negation run is its newest that scored broad (B2's), so a run of `all` alone stays out
+    # of every other scorer; the qwen3_base teacher under each reference uses the run that scored it.
+    neg_by_ref = {label: parts.get("negscore", {}) for label, parts in dec_ref_runs(runs).items()}
+    neg_runs = {label: found.get("broad") or max(found.values()) for label, found in neg_by_ref.items() if found}
+    teacher_runs = {ref: path for ref, path in neg_by_ref.get("qwen3_base|F", {}).items()
+                    if refs is None or ref in refs}
     units = read_jsonl(derived / UNITS_FILE)
     boot = ItemBoot(sorted({unit["item_id"] for unit in units}), REPLICATES, SEED)
-    result["negation"] = {name: negation_metrics(units, score, boot)
-                          for name, score in negation_scorers(neg_runs, ref_stats, students).items()}
+    result["negation"] = {scorer: negation_metrics(units, score, boot)
+                          for scorer, score in negation_scorers(neg_runs, ref_stats, students, teacher_runs).items()}
     result["predictions"] = predictions(result)
     out.mkdir(parents=True, exist_ok=True)
-    write_json(out / "metrics_b.json", result)
-    manifest = {"kind": "dec-refs", "git": git_state(root),
-                "inputs": {"phase2": phase2.as_posix(), "uperturb": uperturb.as_posix(), "refscore": refscore.as_posix(),
+    write_json(out / f"{name}.json", result)
+    manifest = {"kind": "dec-refs", "git": git_state(root), "refs": data.refs(),
+                "inputs": {"phase2": phase2.as_posix(), "uperturb": uperturb.as_posix(),
+                           "refscore": {ref: path.as_posix() for ref, path in sorted(refscores.items())},
                            "negscore": {label: path.as_posix() for label, path in neg_runs.items()},
+                           "negscore_teacher": {ref: path.as_posix() for ref, path in sorted(teacher_runs.items())},
                            "students": [path.as_posix() for path in students]},
                 "bootstrap": {"replicates": REPLICATES, "seed": SEED},
                 "finished_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                 "elapsed_seconds": round(time.monotonic() - clock, 1)}
-    write_json(out / "manifest_b.json", manifest)
+    write_json(out / f"{manifest_name(name)}.json", manifest)
     return {"out": str(out), "predictions": [{key: row[key] for key in ("id", "pass")} for row in result["predictions"]],
             "elapsed_seconds": manifest["elapsed_seconds"]}

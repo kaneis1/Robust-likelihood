@@ -22,7 +22,14 @@ from robust_likelihood.storage import read_json, write_json
 FLIP_KINDS = ("para1", "typo1", "typo2", "fill2", "hypothesis rewording")
 RATE_FLOOR = 0.005
 SPEARMAN_FLOOR = 0.02
-CELLS = [(ref, aug) for aug in ("off", "on") for ref in ("none", "broad", "chat")]
+CELLS = [(ref, aug) for aug in ("off", "on") for ref in ("none", "broad", "chat", "all")]  # all: Part F
+DOMAIN_PARTS = {"restaurant", "mdkg", "vh"}
+
+
+def multi_domain(key: str) -> bool:
+    """A Part D label ends in its training domains (e.g. "-restaurant+mdkg+vh"); the grid is restaurant-only runs."""
+    last = key.rsplit("-", 1)[-1]
+    return "-" in key and all(part in DOMAIN_PARTS for part in last.split("+"))
 
 
 def bf_changes(log: dict, metas: dict, boot) -> dict:
@@ -99,7 +106,7 @@ def cells(result: dict) -> dict:
     found: dict = {}
     for key, block in result["students"].items():
         setup = block.get("setup") or {}
-        if key.split()[0] != "R-mlp" or not setup:
+        if key.split()[0] != "R-mlp" or not setup or multi_domain(key):
             continue
         cell = found.setdefault(f"{setup['ref']}|{setup['augmentation'].get('aug', 'off')}", {"runs": {}, "values": {}})
         cell["runs"][str(setup["seed"])] = key
@@ -209,10 +216,17 @@ def part_d_config(grid: dict) -> dict:
             else f"tied within the noise floor with {', '.join(sorted(set(tied) - {choice}))}; preference aug on, then none"}
 
 
-def run_dec_grid(root: Path, *, metrics: Path, out: Path) -> dict:
-    result = read_json(metrics)
-    grid = cells(result)
-    found = {"source": metrics.as_posix(), "cells": grid, "noise_floor": {"rates": RATE_FLOOR, "spearman": SPEARMAN_FLOOR},
+def run_dec_grid(root: Path, *, metrics: Path | list[Path], out: Path) -> dict:
+    """metrics: one student-eval output, or several read together (Part F: metrics_c3 and metrics_f4)."""
+    sources = [metrics] if isinstance(metrics, Path) else list(metrics)
+    students: dict = {}
+    for path in sources:
+        for key, block in read_json(path)["students"].items():
+            if key in students:
+                raise ValueError(f"{key} is in more than one of {[path.as_posix() for path in sources]}")
+            students[key] = block
+    grid = cells({"students": students})
+    found = {"source": sources[0].as_posix() if len(sources) == 1 else [path.as_posix() for path in sources], "cells": grid, "noise_floor": {"rates": RATE_FLOOR, "spearman": SPEARMAN_FLOOR},
              "missing_cells": [f"{ref}|{aug}" for ref, aug in CELLS if f"{ref}|{aug}" not in grid],
              "predictions": predictions(grid), "part_d_config": part_d_config(grid)}
     out.mkdir(parents=True, exist_ok=True)
