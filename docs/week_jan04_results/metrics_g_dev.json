@@ -1,0 +1,579 @@
+{
+  "conversations": 50,
+  "diagnosis": {
+    "conversations": 27,
+    "original": {
+      "binary": 0.7777777777777778,
+      "binary_ci": [
+        0.6296296296296297,
+        0.9259259259259259
+      ],
+      "binary_ties": 0,
+      "both_worlds": 0.7777777777777778,
+      "both_worlds_ci": [
+        0.6296296296296297,
+        0.9259259259259259
+      ],
+      "conversations": 27,
+      "flips": {
+        "fill1": {
+          "rate": 0.37037037037037035,
+          "units": 27
+        },
+        "typo1": {
+          "rate": 0.2222222222222222,
+          "units": 27
+        }
+      },
+      "log_p_correct": -0.8605980699592519,
+      "prefers_help": {
+        "absent": 0.2222222222222222,
+        "present": 1.0
+      },
+      "three_way": 0.7407407407407407,
+      "three_way_ci": [
+        0.5555555555555556,
+        0.8888888888888888
+      ]
+    },
+    "reworded": {
+      "binary": 0.7777777777777778,
+      "binary_ci": [
+        0.5925925925925926,
+        0.9259259259259259
+      ],
+      "binary_ties": 0,
+      "both_worlds": 0.7777777777777778,
+      "both_worlds_ci": [
+        0.6296296296296297,
+        0.9259259259259259
+      ],
+      "conversations": 27,
+      "flips": {
+        "fill1": {
+          "rate": null,
+          "units": 0
+        },
+        "typo1": {
+          "rate": null,
+          "units": 0
+        }
+      },
+      "log_p_correct": -0.7264387077225996,
+      "prefers_help": {
+        "absent": 0.2222222222222222,
+        "present": 1.0
+      },
+      "three_way": 0.7037037037037037,
+      "three_way_ci": [
+        0.5185185185185185,
+        0.8518518518518519
+      ]
+    }
+  },
+  "diagnosis_v1": {
+    "conversations": 27,
+    "original": {
+      "binary": 0.7407407407407407,
+      "binary_ci": [
+        0.5555555555555556,
+        0.8888888888888888
+      ],
+      "binary_ties": 0,
+      "both_worlds": 0.2962962962962963,
+      "both_worlds_ci": [
+        0.14814814814814814,
+        0.48148148148148145
+      ],
+      "conversations": 27,
+      "flips": {
+        "fill1": {
+          "rate": 0.4444444444444444,
+          "units": 27
+        },
+        "typo1": {
+          "rate": 0.3333333333333333,
+          "units": 27
+        }
+      },
+      "log_p_correct": -0.8104341022356886,
+      "prefers_help": {
+        "absent": 0.25925925925925924,
+        "present": 0.4444444444444444
+      },
+      "three_way": 0.7407407407407407,
+      "three_way_ci": [
+        0.5555555555555556,
+        0.8888888888888888
+      ]
+    },
+    "reworded": {
+      "binary": 0.9259259259259259,
+      "binary_ci": [
+        0.8148148148148148,
+        1.0
+      ],
+      "binary_ties": 0,
+      "both_worlds": 0.37037037037037035,
+      "both_worlds_ci": [
+        0.18518518518518517,
+        0.5555555555555556
+      ],
+      "conversations": 27,
+      "flips": {
+        "fill1": {
+          "rate": null,
+          "units": 0
+        },
+        "typo1": {
+          "rate": null,
+          "units": 0
+        }
+      },
+      "log_p_correct": -0.6146298545225373,
+      "prefers_help": {
+        "absent": 0.07407407407407407,
+        "present": 0.4444444444444444
+      },
+      "three_way": 0.7777777777777778,
+      "three_way_ci": [
+        0.5925925925925926,
+        0.9259259259259259
+      ]
+    }
+  },
+  "predictions": [
+    {
+      "holds": false,
+      "id": "P-G1",
+      "statement": "the 8B teacher (few-shot) scores < 50% on both worlds correct",
+      "value": 0.6
+    },
+    {
+      "holds": false,
+      "id": "P-G2",
+      "statement": "judged qwen3_inst with the hint beats it without by >= 10 points binary",
+      "value": 0.0
+    },
+    {
+      "holds": true,
+      "id": "P-G3",
+      "statement": "student:R-mlp-chat-restaurant+mdkg+vh scores within 10 points of 50% binary",
+      "value": 0.5
+    }
+  ],
+  "scorers": {
+    "always-hinder": {
+      "binary": 0.54,
+      "binary_ci": [
+        0.4,
+        0.68
+      ],
+      "both_worlds": 0.0,
+      "conversations": 50,
+      "flips": {
+        "fill1": {
+          "rate": 0.0,
+          "units": 50
+        },
+        "typo1": {
+          "rate": 0.0,
+          "units": 50
+        }
+      },
+      "log_p_correct": null,
+      "three_way": 0.54
+    },
+    "osim_mid:chat": {
+      "binary": 0.64,
+      "binary_ci": [
+        0.5,
+        0.78
+      ],
+      "binary_ties": 0,
+      "both_worlds": 0.36,
+      "both_worlds_ci": [
+        0.22,
+        0.5
+      ],
+      "conversations": 50,
+      "flips": {
+        "fill1": {
+          "rate": 0.24,
+          "units": 50
+        },
+        "typo1": {
+          "rate": 0.36,
+          "units": 50
+        }
+      },
+      "log_p_correct": -0.9567946822291925,
+      "prefers_help": {
+        "absent": 0.46,
+        "present": 0.8
+      },
+      "three_way": 0.54,
+      "three_way_ci": [
+        0.4,
+        0.68
+      ]
+    },
+    "qwen3_06_base:few": {
+      "binary": 0.48,
+      "binary_ci": [
+        0.34,
+        0.62
+      ],
+      "binary_ties": 0,
+      "both_worlds": 0.06,
+      "both_worlds_ci": [
+        0.0,
+        0.14
+      ],
+      "conversations": 50,
+      "flips": {
+        "fill1": {
+          "rate": 0.36,
+          "units": 50
+        },
+        "typo1": {
+          "rate": 0.18,
+          "units": 50
+        }
+      },
+      "log_p_correct": -1.0076131297991147,
+      "prefers_help": {
+        "absent": 0.94,
+        "present": 0.94
+      },
+      "three_way": 0.46,
+      "three_way_ci": [
+        0.32,
+        0.6
+      ]
+    },
+    "qwen3_06_base:few@v1": {
+      "binary": 0.44,
+      "binary_ci": [
+        0.3,
+        0.56
+      ],
+      "binary_ties": 0,
+      "both_worlds": 0.08,
+      "both_worlds_ci": [
+        0.02,
+        0.16
+      ],
+      "conversations": 50,
+      "flips": {
+        "fill1": {
+          "rate": 0.38,
+          "units": 50
+        },
+        "typo1": {
+          "rate": 0.32,
+          "units": 50
+        }
+      },
+      "log_p_correct": -1.018953612536482,
+      "prefers_help": {
+        "absent": 0.66,
+        "present": 0.6
+      },
+      "three_way": 0.36,
+      "three_way_ci": [
+        0.22,
+        0.5
+      ]
+    },
+    "qwen3_06_base:zero": {
+      "binary": 0.5,
+      "binary_ci": [
+        0.36,
+        0.64
+      ],
+      "binary_ties": 0,
+      "both_worlds": 0.1,
+      "both_worlds_ci": [
+        0.02,
+        0.18
+      ],
+      "conversations": 50,
+      "flips": {
+        "fill1": {
+          "rate": 0.08,
+          "units": 50
+        },
+        "typo1": {
+          "rate": 0.32,
+          "units": 50
+        }
+      },
+      "log_p_correct": -1.2420963753703373,
+      "prefers_help": {
+        "absent": 0.2,
+        "present": 0.26
+      },
+      "three_way": 0.32,
+      "three_way_ci": [
+        0.2,
+        0.44
+      ]
+    },
+    "qwen3_base:few": {
+      "binary": 0.86,
+      "binary_ci": [
+        0.76,
+        0.94
+      ],
+      "binary_ties": 0,
+      "both_worlds": 0.6,
+      "both_worlds_ci": [
+        0.46,
+        0.74
+      ],
+      "conversations": 50,
+      "flips": {
+        "fill1": {
+          "rate": 0.4,
+          "units": 50
+        },
+        "typo1": {
+          "rate": 0.16,
+          "units": 50
+        }
+      },
+      "log_p_correct": -0.7786005137332637,
+      "prefers_help": {
+        "absent": 0.4,
+        "present": 0.98
+      },
+      "three_way": 0.82,
+      "three_way_ci": [
+        0.7,
+        0.92
+      ]
+    },
+    "qwen3_base:few@v1": {
+      "binary": 0.62,
+      "binary_ci": [
+        0.48,
+        0.74
+      ],
+      "binary_ties": 0,
+      "both_worlds": 0.22,
+      "both_worlds_ci": [
+        0.12,
+        0.34
+      ],
+      "conversations": 50,
+      "flips": {
+        "fill1": {
+          "rate": 0.44,
+          "units": 50
+        },
+        "typo1": {
+          "rate": 0.34,
+          "units": 50
+        }
+      },
+      "log_p_correct": -1.0115107298039454,
+      "prefers_help": {
+        "absent": 0.34,
+        "present": 0.46
+      },
+      "three_way": 0.52,
+      "three_way_ci": [
+        0.38,
+        0.66
+      ]
+    },
+    "qwen3_base:zero": {
+      "binary": 0.92,
+      "binary_ci": [
+        0.84,
+        0.98
+      ],
+      "binary_ties": 0,
+      "both_worlds": 0.86,
+      "both_worlds_ci": [
+        0.76,
+        0.94
+      ],
+      "conversations": 50,
+      "flips": {
+        "fill1": {
+          "rate": 0.32,
+          "units": 50
+        },
+        "typo1": {
+          "rate": 0.16,
+          "units": 50
+        }
+      },
+      "log_p_correct": -0.7142722621163259,
+      "prefers_help": {
+        "absent": 0.06,
+        "present": 0.92
+      },
+      "three_way": 0.92,
+      "three_way_ci": [
+        0.84,
+        0.98
+      ]
+    },
+    "qwen3_inst:chat": {
+      "binary": 0.52,
+      "binary_ci": [
+        0.38,
+        0.66
+      ],
+      "binary_ties": 0,
+      "both_worlds": 0.0,
+      "both_worlds_ci": [
+        0.0,
+        0.0
+      ],
+      "conversations": 50,
+      "flips": {
+        "fill1": {
+          "rate": 0.02,
+          "units": 50
+        },
+        "typo1": {
+          "rate": 0.06,
+          "units": 50
+        }
+      },
+      "log_p_correct": -7.550465733889621,
+      "prefers_help": {
+        "absent": 0.06,
+        "present": 0.0
+      },
+      "three_way": 0.24,
+      "three_way_ci": [
+        0.12,
+        0.36
+      ]
+    },
+    "qwen3_inst:judged": {
+      "binary": 1.0,
+      "binary_ci": [
+        1.0,
+        1.0
+      ],
+      "binary_ties": 0,
+      "both_worlds": 0.98,
+      "both_worlds_ci": [
+        0.94,
+        1.0
+      ],
+      "conversations": 50,
+      "flips": {
+        "fill1": {
+          "rate": 0.0,
+          "units": 50
+        },
+        "typo1": {
+          "rate": 0.0,
+          "units": 50
+        }
+      },
+      "log_p_correct": -0.5419625043224258,
+      "prefers_help": {
+        "absent": 0.02,
+        "present": 1.0
+      },
+      "three_way": 0.86,
+      "three_way_ci": [
+        0.76,
+        0.96
+      ]
+    },
+    "qwen3_inst:judged-hint": {
+      "binary": 1.0,
+      "binary_ci": [
+        1.0,
+        1.0
+      ],
+      "binary_ties": 0,
+      "both_worlds": 1.0,
+      "both_worlds_ci": [
+        1.0,
+        1.0
+      ],
+      "conversations": 50,
+      "flips": {
+        "fill1": {
+          "rate": 0.0,
+          "units": 50
+        },
+        "typo1": {
+          "rate": 0.0,
+          "units": 50
+        }
+      },
+      "log_p_correct": -0.23164257587681675,
+      "prefers_help": {
+        "absent": 0.0,
+        "present": 1.0
+      },
+      "three_way": 0.88,
+      "three_way_ci": [
+        0.78,
+        0.96
+      ]
+    },
+    "student:R-mlp-chat-restaurant+mdkg+vh": {
+      "binary": 0.5,
+      "binary_ci": [
+        0.36,
+        0.64
+      ],
+      "binary_ties": 3,
+      "both_worlds": 0.14,
+      "both_worlds_ci": [
+        0.06,
+        0.24
+      ],
+      "conversations": 50,
+      "flips": {
+        "fill1": {
+          "rate": 0.18,
+          "units": 50
+        },
+        "typo1": {
+          "rate": 0.3,
+          "units": 50
+        }
+      },
+      "log_p_correct": -0.9683989348520686,
+      "prefers_help": {
+        "absent": 0.28,
+        "present": 0.4
+      },
+      "three_way": 0.5,
+      "three_way_ci": [
+        0.36,
+        0.64
+      ]
+    }
+  },
+  "sources": {
+    "osim_mid:chat": "results/muma/20261228T084940Z-score",
+    "qwen3_06_base:few": "results/muma/20261228T085919Z-score",
+    "qwen3_06_base:few@v1": "results/muma/20261228T084940Z-score",
+    "qwen3_06_base:zero": "results/muma/20261228T084940Z-score",
+    "qwen3_base:few": "results/muma/20261228T085919Z-score",
+    "qwen3_base:few-actual": "results/muma/20261228T085919Z-score",
+    "qwen3_base:few-actual@v1": "results/muma/20261228T084940Z-score",
+    "qwen3_base:few@v1": "results/muma/20261228T084940Z-score",
+    "qwen3_base:zero": "results/muma/20261228T084940Z-score",
+    "qwen3_inst:chat": "results/muma/20261228T084940Z-score",
+    "qwen3_inst:judged": "results/muma/20261228T084940Z-score",
+    "qwen3_inst:judged-hint": "results/muma/20261228T084940Z-score",
+    "student:R-mlp-chat-restaurant+mdkg+vh": "results/muma/20261228T084940Z-score"
+  },
+  "split": "dev",
+  "unclear": 0
+}

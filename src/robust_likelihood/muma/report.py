@@ -129,6 +129,11 @@ def run_report(root: Path, run_dirs: list, *, split: str = "test", out: Path | N
     key = {row["id"]: row for row in read_jsonl(root / DERIVED_DIR / "key.jsonl")}
     runs = [run if isinstance(run, tuple) else (Path(run), None, None) for run in run_dirs]
     scores, sources = merged_scores(runs)
+    for scorer, source in sources.items():
+        try:
+            sources[scorer] = Path(source).resolve().relative_to(root.resolve()).as_posix()
+        except ValueError:
+            pass
     splits = ("dev", "test") if split == "all" else (split,)
     ids = sorted(found for found, row in key.items() if row["split"] in splits and row["world"] != "unclear")
     unclear = sum(1 for row in key.values() if row["split"] in splits and row["world"] == "unclear")
@@ -262,7 +267,8 @@ def figure_gate(result: dict, out: Path) -> list[Path]:
             kind = kind_of(name)
             ax.errorbar([100 * value], [y], xerr=[[100 * (value - interval[0])], [100 * (interval[1] - value)]],
                         color=KIND_COLOURS[kind], marker=KIND_MARKS[kind], markersize=7, linewidth=0, elinewidth=1.6,
-                        capsize=0, markeredgecolor=INK["surface"], markeredgewidth=1.2,
+                        capsize=0, markeredgecolor=KIND_COLOURS[kind] if "@" in name else INK["surface"],
+                        markerfacecolor=INK["surface"] if "@" in name else KIND_COLOURS[kind], markeredgewidth=1.4,
                         label=kind if metric == "binary" and kind not in [kind_of(n) for n in names[:names.index(name)]] else None)
             rows.append({"scorer": name, "kind": kind, "metric": metric, "value": value,
                          "low": interval[0], "high": interval[1], "conversations": row["conversations"]})
@@ -273,7 +279,7 @@ def figure_gate(result: dict, out: Path) -> list[Path]:
         ax.axvline(100 * bars[metric], color=INK["muted"], linewidth=1, linestyle=(0, (1, 2)))
         ax.text(100 * bars[metric], -0.9, f" gate {100 * bars[metric]:.0f}%", fontsize=7.5, color=INK["muted"],
                 va="top", ha="left")
-        ax.set_xlim(0, 100)
+        ax.set_xlim(-3, 103)
         ax.set_ylim(-1.4, len(names) - 0.2)
         ax.set_xlabel("% of test conversations (95% bootstrap interval)", fontsize=8)
         ax.set_title(title, fontsize=9)
@@ -283,7 +289,8 @@ def figure_gate(result: dict, out: Path) -> list[Path]:
     handles, labels = axes[0].get_legend_handles_labels()
     figure.legend(handles, labels, loc="lower center", ncol=3, fontsize=8, frameon=False, bbox_to_anchor=(0.5, -0.02))
     figure.suptitle(f"MuMA-ToM question 3, {result['split']} split ({result['conversations']} conversations): "
-                    "can the likelihood read helping against misleading?", fontsize=10, color=INK["primary"])
+                    "can the likelihood read helping against misleading?\n(hollow: the first few-shot examples, "
+                    "replaced on development; not the gate)", fontsize=10, color=INK["primary"])
     figure.tight_layout(rect=(0, 0.05, 1, 0.95))
     out.mkdir(parents=True, exist_ok=True)
     write_csv(out / "fig1_tom_gate.csv", rows)

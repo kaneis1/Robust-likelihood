@@ -128,3 +128,14 @@ Interpretations of points the plan leaves open are recorded too, so the analysis
   `qwen3_base:few` and `qwen3_06_base:few` (and the negation diagnosis) are rescored with them, the other
   scorers do not use examples and are not rerun. The first examples' test numbers are reported as a
   sensitivity row (`@v1`), never as the gate.
+
+## Part G6: the gate (28 Dec)
+
+- Test read once, after the revised examples were frozen: runs `20261228T084940Z-score` (every scorer) and
+  `20261228T085919Z-score` (the two few-shot scorers and the diagnosis, revised examples), merged by
+  `muma report` with the later run winning; the first examples kept as `@v1` rows.
+- **Gate (few-shot qwen3_base, test): binary 82%, both worlds 51%: PASS** under the frozen rule, the second
+  bar by one conversation. Reported with that margin, the examples' history and the fill1 flip rate (52%).
+- P-G1 does not hold (51%), so the negation diagnosis is not required; its development numbers are reported
+  for the record. P-G2 does not hold (0 points); P-G3 holds (59%).
+- Per the plan, a pass means proposing Part H at STOP 1; nothing in Part H starts before STOP 4.
