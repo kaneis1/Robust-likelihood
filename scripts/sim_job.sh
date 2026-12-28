@@ -29,6 +29,8 @@
 #           python -m robust_likelihood.multiwoz (aug-para --model qwen25_inst; student-predict --runs ...).
 #   clipsrun  docs/week_dec15_plan.md Part D: sim_job.sh clipsrun <command> [arguments], one command of
 #           python -m robust_likelihood.clips (hsample, xscore, student-score --runs ...).
+#   muma    docs/week_jan04_plan.md Part G: sim_job.sh muma <command> [arguments], one command of
+#           python -m robust_likelihood.muma (score --scorers all). About 15 minutes.
 #
 # On the login node first, every model at its pinned revision (configs/simulator.json), with
 # huggingface_hub; the jobs run with HF_HUB_OFFLINE=1 and never pip install.
@@ -68,7 +70,7 @@
 
 set -euo pipefail
 
-STAGE="${1:-${STAGE:?pass the stage: check, score, pilot, noise, week, student, clips, clips-perturbed, clips-noplanner, multiwoz or clipsrun}}"
+STAGE="${1:-${STAGE:?pass the stage: check, score, pilot, noise, week, student, clips, clips-perturbed, clips-noplanner, multiwoz, clipsrun or muma}}"
 cd "${SLURM_SUBMIT_DIR:-${PBS_O_WORKDIR:-${LS_SUBCWD:-$(pwd)}}}"
 
 # module load <CUDA_MODULE>
@@ -158,6 +160,9 @@ elif [ "$STAGE" = "multiwoz" ]; then
 elif [ "$STAGE" = "clipsrun" ]; then
     shift
     python -m robust_likelihood.clips "$@"
+elif [ "$STAGE" = "muma" ]; then
+    shift
+    python -m robust_likelihood.muma "$@"
 else
     echo "unknown stage $STAGE" >&2
     exit 2

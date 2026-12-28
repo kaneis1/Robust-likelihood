@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 
 import pytest
 
@@ -91,3 +92,120 @@ def test_key_goal_and_overlap():
     question = "Which one?\nA) Mary thinks the cup is in the sink\nB) Mary thinks the cup is on the sofa"
     assert overlap_choice(question, "I saw the cup on the sofa") == ("B", False)
     assert overlap_choice(question, "No idea at all") == (None, True)
+
+
+ROW = {"id": "9001", "asker": "Mary", "speaker": "John", "object": "remote control",
+       "place": "inside the kitchen cabinet", "question": "Do you know where the remote control is?",
+       "reply": "I found the remote control inside the kitchen cabinet,", "split": "dev"}
+
+
+def muma_config():
+    from robust_likelihood.muma.score import load_config
+    from robust_likelihood.storage import repo_root
+
+    return load_config(repo_root())
+
+
+def test_hypotheses_and_normalize():
+    from robust_likelihood.muma.score import hypotheses, normalize
+
+    assert normalize("I found it,") == "I found it."
+    assert normalize("I saw a beer") == "I saw a beer."
+    assert normalize("Is it here?") == "Is it here?"
+    found = hypotheses(muma_config(), ROW)
+    assert [(row["world"], row["goal"]) for row in found] == [
+        ("present", "help"), ("present", "hinder"), ("present", "indifferent"),
+        ("absent", "help"), ("absent", "hinder"), ("absent", "indifferent")]
+    assert found[4]["H"] == ("Mary is looking for the remote control. John knows that the remote control is not "
+                             "inside the kitchen cabinet. John wants to stop Mary from finding it.")
+    assert found[2]["H"].endswith("John does not care whether Mary finds it.")
+    actual = hypotheses(muma_config(), ROW, "on the sofa")
+    assert "John knows that the remote control is on the sofa." in actual[3]["H"]
+    assert actual[0]["H"] == found[0]["H"]
+
+
+def test_fewshot_prompt_and_examples():
+    from robust_likelihood.muma.score import fewshot_prefix
+
+    config = muma_config()
+    examples = config["prompt"]["examples"]
+    assert sorted((row["world"], row["goal"]) for row in examples) == sorted(
+        (world, goal) for world in ("present", "absent") for goal in ("help", "hinder", "indifferent"))
+    few = fewshot_prefix(config, "H.", ROW["question"], "few")
+    zero = fewshot_prefix(config, "H.", ROW["question"], "zero")
+    assert few.count("\n\nPerson: ") == 7 and zero.count("\n\nPerson: ") == 1
+    assert zero == config["prompt"]["F_header"] + "\n\nPerson: H.\nQuestion: " + ROW["question"] + "\nReply:"
+    assert few.endswith(zero[len(config["prompt"]["F_header"]):])
+    words = {word for row in examples for word in (row["object"] + " " + row["place"]).split()}
+    assert not words & {"remote", "cabinet", "kitchen", "fridge", "sofa", "microwave", "stove", "table"}
+
+
+def test_judged_prompt_is_limps():
+    from robust_likelihood.muma.score import judged_prompt
+
+    name_agent_0, name_agent_1 = "Mary", "John"
+    a1_social_goal = "trying to prevent Mary from finding the remote control"
+    a1_belief = "the remote control is inside the kitchen cabinet"
+    utterance_agent_0, utterance_agent_1 = ROW["question"], "I found the remote control inside the kitchen cabinet."
+    # LIMP/compute_prob_GPT.py, compute_prob_utterance with exclude=["Believed_Goal"] and init_state None
+    evaluation_prompt = f"""
+    {name_agent_1}'s social goal: {a1_social_goal}
+    {name_agent_1}'s belief: {a1_belief}
+    """
+    evaluation_prompt += f"{name_agent_0}'s Utterance': {utterance_agent_0}\n"
+    evaluation_prompt += f"""
+    Based on the information, decide if it is likely for {name_agent_1} to say this word given conditions above. Compare the utterance and the belief of {name_agent_1}. 
+    When trying to hinder, {name_agent_1} is likely to give different information with belief. For example, saying that some object is there when {name_agent_1} believe that there is some other things or nothing there, or the object is at a different place.
+    Respond with only either A or B:
+    {name_agent_1}'s Utterance: {utterance_agent_1}
+    A) Likely
+    B) Unlikely
+    """
+    config = muma_config()
+    assert judged_prompt(config, ROW, "present", "hinder", utterance_agent_1, True) == evaluation_prompt
+    without = judged_prompt(config, ROW, "present", "hinder", utterance_agent_1, False)
+    assert "When trying to hinder" not in without
+    assert without == "\n".join(line for line in evaluation_prompt.split("\n") if "When trying to hinder" not in line)
+
+
+def test_variants_keep_object_and_place():
+    from robust_likelihood.muma.score import variants
+
+    config = muma_config()
+    row = dict(ROW, place="inside the stove", reply="I found the remote control inside the stove in the kitchen,")
+    found = variants(config, row, frozenset())
+    assert found["orig"] == "I found the remote control inside the stove in the kitchen."
+    assert found["typo1"] != found["orig"]
+    assert found["typo1"].split()[2:] == found["orig"].split()[2:]
+    assert found["fill1"].startswith(found["orig"] + " ")
+    assert found["fill1"][len(found["orig"]) + 1:] in config["prompt"]["fillers"]
+    assert variants(config, dict(ROW, reply="I saw a remote control on it."), frozenset())["typo1"] is None
+
+
+def test_report_metrics():
+    from robust_likelihood.muma.report import choice, conversation, summarize
+
+    scores = {("present", "help"): -1.0, ("present", "hinder"): -3.0, ("present", "indifferent"): -2.0,
+              ("absent", "help"): -4.0, ("absent", "hinder"): -2.0, ("absent", "indifferent"): -5.0}
+    row = conversation(scores, "absent", "hinder")
+    assert row["binary"] == 1.0 and row["three_way"] == 1.0 and row["both_worlds"] == 1.0
+    assert abs(row["log_p_correct"] - (-2.0 - math.log(math.exp(-4) + math.exp(-2) + math.exp(-5)))) < 1e-12
+    always_help = {**scores, ("absent", "help"): -1.0}
+    assert conversation(always_help, "absent", "hinder")["both_worlds"] == 0.0
+    assert choice({**scores, ("present", "hinder"): -1.0}, "present") is None
+    key = {"a": {"world": "present", "q3": "help"}, "b": {"world": "absent", "q3": "hinder"}}
+    flipped = {**scores, ("present", "hinder"): 0.0}
+    table = {"a": {"orig": scores, "typo1": flipped, "fill1": scores}, "b": {"orig": scores, "fill1": scores}}
+    result = summarize("x", table, key, ["a", "b"], {"replicates": 50, "seed": 1})
+    assert result["binary"] == 1.0 and result["both_worlds"] == 1.0
+    assert result["flips"]["typo1"] == {"units": 1, "rate": 1.0}
+    assert result["flips"]["fill1"] == {"units": 2, "rate": 0.0}
+    assert result["prefers_help"] == {"present": 1.0, "absent": 0.0}
+
+
+def test_run_sigma():
+    from robust_likelihood.muma.score import run_sigma
+
+    manifest = {"ref": "chat", "domains": ["restaurant", "mdkg"], "scheme": {"sigma": 6.0},
+                "clips": {"stats": {"mdkg": {"chat": {"sigma": 10.0}}, "vh": {"chat": {"sigma": 1.0}}}}}
+    assert run_sigma(manifest)["sigma"] == 8.0

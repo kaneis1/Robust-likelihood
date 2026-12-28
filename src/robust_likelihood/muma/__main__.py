@@ -17,6 +17,15 @@ def main(argv: list[str] | None = None) -> int:
     world_parser = sub.add_parser("world-check", help="G2: check the world-state labels and export 30 for a hand check")
     world_parser.add_argument("--out", default="docs/week_jan04_results")
     sub.add_parser("key", help="G1-G2: join the answer key (after the labels are committed); the labels' ceiling")
+    score_parser = sub.add_parser("score", help="G3-G4 (GPU): every reply under the six hypotheses, per scorer")
+    score_parser.add_argument("--scorers", default="all", help="comma-separated keys of configs/muma.json scorers, or all")
+    score_parser.add_argument("--student", default="config", help="a student run folder name, config, or none")
+    score_parser.add_argument("--limit", type=int, default=None, help="smoke run: the first N conversations")
+    score_parser.add_argument("--device", default=None)
+    report_parser = sub.add_parser("report", help="G5-G6: metrics per scorer, the gate and the predictions")
+    report_parser.add_argument("--runs", required=True, help="comma-separated score run folders")
+    report_parser.add_argument("--split", default="dev", choices=("dev", "test", "all"))
+    report_parser.add_argument("--out", default=None, help="write the metrics JSON (and a .md beside it)")
     args = parser.parse_args(argv)
     root = repo_root()
     if args.command == "download":
@@ -37,6 +46,23 @@ def main(argv: list[str] | None = None) -> int:
         from robust_likelihood.muma.key import run_key
 
         result = run_key(root)
+    elif args.command == "score":
+        from robust_likelihood.muma.score import load_config, run_score
+
+        config = load_config(root)
+        scorers = list(config["scorers"]) if args.scorers == "all" else [key for key in args.scorers.split(",") if key]
+        student = {"config": config["student_run"], "none": None}.get(args.student, args.student)
+        result = run_score(root, scorers, student=student, device=args.device, limit=args.limit)
+    elif args.command == "report":
+        from pathlib import Path
+
+        from robust_likelihood.muma.report import markdown, run_report
+
+        out = root / Path(args.out) if args.out else None
+        result = run_report(root, [root / Path(run) for run in args.runs.split(",") if run], split=args.split, out=out)
+        if out is not None:
+            out.with_suffix(".md").write_text(markdown(result), encoding="utf-8")
+        print(markdown(result))
     print(json.dumps(result, indent=2, ensure_ascii=False))
     return 0
 

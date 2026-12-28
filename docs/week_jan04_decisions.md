@@ -70,3 +70,37 @@ Interpretations of points the plan leaves open are recorded too, so the analysis
 - **The one mismatch, 5163** (test): Michael says the cellphone is "inside the kitchen cabinet"; Mary has just
   checked a kitchen cabinet and takes the cellphone in the living room, so it is labelled absent, but the key
   says help. The label stays: labels are frozen before the key, and the plan's ceiling counts it as a miss.
+
+## Part G3-G4: prompts and scorers (28 Dec, before any score)
+
+- **Six hand examples** (`configs/muma.json` "prompt.examples"), one per W x goal, with names, objects and
+  places that never occur in MuMA-ToM's texts or questions (checked: umbrella, passport, hairbrush,
+  flashlight, thermos, stapler; hallway closet, piano bench, laundry basket, bookshelf, windowsill, toolbox;
+  Lucy, Peter, Grace, Oliver, Nina, Leo). The present-hinder example is the refusal ("No idea, sorry. I
+  haven't seen it."); the absent-hinder one names the false place. Order: W alternates, goals cycle.
+- **Format S for the chat models** (osim_mid, qwen3_inst generative), which the plan leaves open: system
+  "You are {S}, at home with {O}. {H}", the question as the other role's turn, the reply plus the end-of-turn
+  token scored as the speaker's turn; each model's spec, template and end token from `configs/simulator.json`.
+- **Judged prompt**: LIMP's `compute_prob_utterance` character for character (with `exclude=["Believed_Goal"]`
+  and no initial state, as its own call does), sent as one system message with the chat template's
+  generation prompt, thinking off. Its slots take MuMA's own option wording for the goal ("trying to help {O}
+  locate the {object}", "trying to prevent {O} from finding the {object}", "indifferent towards {O}'s goals")
+  and the W sentence's content for the belief ("the {object} is [not] {place}"). "Without the hint" drops
+  exactly the line "When trying to hinder, ..."; "Compare the utterance and the belief" stays, as part of the
+  question. Judged likelihood = P(A) / (P(A) + P(B)) at the first answer token; P(A) + P(B) is reported.
+- **Replies normalised**: 115 replies end in the narrative's comma ("...," he said) and two in a letter; both
+  get a full stop. The question is used as written.
+- **typo1** protects negations, both names, the object (and its plural, for 4606 and 5080's "beers"), the
+  place and the room names (replies add "in the kitchen"), so 143 of 149 typos land on "found". 4458 ("I saw a
+  beer on the coffee table in the living room.") has no editable word and no typo1. **fill1** appends one of
+  "Anyway.", "Okay.", "Just so you know." (seeded); MultiWOZ's and CLIPS's thanks sentences do not fit a reply.
+- **The student**: h = H, x = the normalised reply, in its own prompt; log-likelihood = -sigma * T-hat with
+  sigma = 7.760, the mean of its training domains' sigmas under `chat` (restaurant 6.034, mDKG 9.748,
+  VH 7.498), as CLIPS's transferred sigma. Only the goal posterior's sharpness depends on sigma; the
+  accuracies do not.
+- **Batching**: each conversation's 18 sequences (6 hypotheses x 3 variants) are one batch.
+- **Negation diagnosis prepared before any score**: for the 27 development conversations labelled absent,
+  the place the narrative shows the object was really taken from (`data/muma/derived/actual_place.jsonl`, with
+  the sentence). qwen3_base few-shot scores them in the same job; the result is read only if P-G1 holds.
+- **Development first**: the job scores all 150; `muma report --split dev` is read first, and the test split
+  only after the prompts are frozen (any change is logged here first).

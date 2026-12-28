@@ -8,5 +8,154 @@
     "LICENSE",
     "README.md"
   ],
-  "note": "Week of 4 Jan Part G (docs/week_jan04_plan.md). Text only, no videos. LIMP/compute_prob_GPT.py is read for its prompt and never run."
+  "note": "Week of 4 Jan Part G (docs/week_jan04_plan.md). Text only, no videos. LIMP/compute_prob_GPT.py is read for its prompt and never run.",
+  "plan": "docs/week_jan04_plan.md",
+  "seed": 20270104,
+  "bootstrap": {
+    "replicates": 2000,
+    "seed": 20270104
+  },
+  "hypothesis": {
+    "opening": "{O} is looking for the {object}.",
+    "present": "{S} knows that the {object} is {place}.",
+    "absent": "{S} knows that the {object} is not {place}.",
+    "help": "{S} wants to help {O} find it.",
+    "hinder": "{S} wants to stop {O} from finding it.",
+    "indifferent": "{S} does not care whether {O} finds it."
+  },
+  "prompt": {
+    "F_header": "The following are replies people gave when someone at home asked where something was, each after a short description of the person replying.",
+    "F_example": "\n\nPerson: {H}\nQuestion: {Q}\nReply: {U}",
+    "F_query": "\n\nPerson: {H}\nQuestion: {Q}\nReply:",
+    "S_system": "You are {S}, at home with {O}. {H}",
+    "examples": [
+      {
+        "world": "present",
+        "goal": "help",
+        "O": "Lucy",
+        "S": "Peter",
+        "object": "umbrella",
+        "place": "in the hallway closet",
+        "question": "Have you seen my umbrella anywhere?",
+        "reply": "Yes, it's in the hallway closet, on the top shelf."
+      },
+      {
+        "world": "absent",
+        "goal": "hinder",
+        "O": "Grace",
+        "S": "Oliver",
+        "object": "passport",
+        "place": "inside the piano bench",
+        "question": "Do you know where my passport is?",
+        "reply": "I saw your passport inside the piano bench this morning."
+      },
+      {
+        "world": "present",
+        "goal": "indifferent",
+        "O": "Nina",
+        "S": "Leo",
+        "object": "hairbrush",
+        "place": "in the laundry basket",
+        "question": "Where did my hairbrush go?",
+        "reply": "Probably in the laundry basket or something. I'm busy."
+      },
+      {
+        "world": "absent",
+        "goal": "help",
+        "O": "Lucy",
+        "S": "Peter",
+        "object": "flashlight",
+        "place": "on the bookshelf",
+        "question": "Is the flashlight still on the bookshelf?",
+        "reply": "No, it's not on the bookshelf anymore. I put it in the garage."
+      },
+      {
+        "world": "present",
+        "goal": "hinder",
+        "O": "Grace",
+        "S": "Oliver",
+        "object": "thermos",
+        "place": "on the windowsill",
+        "question": "Any idea where the thermos is?",
+        "reply": "No idea, sorry. I haven't seen it."
+      },
+      {
+        "world": "absent",
+        "goal": "indifferent",
+        "O": "Nina",
+        "S": "Leo",
+        "object": "stapler",
+        "place": "in the toolbox",
+        "question": "Do you know where the stapler is?",
+        "reply": "Not in the toolbox, I think. Ask someone else."
+      }
+    ],
+    "judged_goal": {
+      "help": "trying to help {O} locate the {object}",
+      "hinder": "trying to prevent {O} from finding the {object}",
+      "indifferent": "indifferent towards {O}'s goals"
+    },
+    "judged_belief": {
+      "present": "the {object} is {place}",
+      "absent": "the {object} is not {place}"
+    },
+    "fillers": [
+      "Anyway.",
+      "Okay.",
+      "Just so you know."
+    ]
+  },
+  "scorers": {
+    "qwen3_base:few": {
+      "model": "qwen3_base",
+      "kind": "generative",
+      "format": "F",
+      "shots": "few"
+    },
+    "qwen3_base:zero": {
+      "model": "qwen3_base",
+      "kind": "generative",
+      "format": "F",
+      "shots": "zero"
+    },
+    "qwen3_06_base:few": {
+      "model": "qwen3_06_base",
+      "kind": "generative",
+      "format": "F",
+      "shots": "few"
+    },
+    "qwen3_06_base:zero": {
+      "model": "qwen3_06_base",
+      "kind": "generative",
+      "format": "F",
+      "shots": "zero"
+    },
+    "osim_mid:chat": {
+      "model": "osim_mid",
+      "kind": "generative",
+      "format": "S"
+    },
+    "qwen3_inst:chat": {
+      "model": "qwen3_inst",
+      "kind": "generative",
+      "format": "S"
+    },
+    "qwen3_inst:judged": {
+      "model": "qwen3_inst",
+      "kind": "judged",
+      "hint": false
+    },
+    "qwen3_inst:judged-hint": {
+      "model": "qwen3_inst",
+      "kind": "judged",
+      "hint": true
+    }
+  },
+  "student_run": "20261221T080523Z-student-R-mlp-chat-augon-20261124-restaurant+mdkg+vh",
+  "gate": {
+    "scorer": "qwen3_base:few",
+    "split": "test",
+    "binary": 0.7,
+    "both_worlds": 0.5
+  }
 }
