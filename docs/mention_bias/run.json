@@ -1,0 +1,133 @@
+{
+  "device": "NVIDIA H100 NVL",
+  "dtype": "torch.bfloat16",
+  "examples": 8,
+  "format": "F",
+  "goal_order": [
+    "Thai",
+    "Italian"
+  ],
+  "goals": {
+    "Italian": "The user wants to find a restaurant serving italian food.",
+    "Thai": "The user wants to find a restaurant serving thai food."
+  },
+  "max_abs_error_vs_lmcore": 1.1790543794631958e-06,
+  "model": "Qwen/Qwen3-8B-Base",
+  "prefix_sha256": {
+    "Italian": "768a08e14dfef22e93590cb6a377f2b3c2516c54105bd422a1f3091a1a195a94",
+    "Thai": "a8f5984d88658871a5fa19723c76c29985db96c21558491fbe07f7cbc8ac0938"
+  },
+  "results": [
+    {
+      "control": false,
+      "format_f_last": {
+        "cumulative": 7.571420453488827,
+        "d_t": -0.3055686950683594,
+        "logp_italian": -4.819730281829834,
+        "logp_thai": -5.125298976898193,
+        "sentence": "I want Thai food.",
+        "t": 5,
+        "token": ".\\n"
+      },
+      "format_f_last_id": 624,
+      "format_f_surprisal": [
+        12.852682113647461,
+        20.424102783203125
+      ],
+      "literal_total": 8.071420453488827,
+      "sentence": "I want Thai food.",
+      "token_ids": [
+        358,
+        1366,
+        26392,
+        3607,
+        13
+      ]
+    },
+    {
+      "control": false,
+      "format_f_last": {
+        "cumulative": 4.262193406932056,
+        "d_t": 0.9302606582641602,
+        "logp_italian": -5.754579544067383,
+        "logp_thai": -4.824318885803223,
+        "sentence": "I don't want Thai food.",
+        "t": 7,
+        "token": ".\\n"
+      },
+      "format_f_last_id": 624,
+      "format_f_surprisal": [
+        19.208621978759766,
+        23.47081756591797
+      ],
+      "literal_total": 2.762193883769214,
+      "sentence": "I don't want Thai food.",
+      "token_ids": [
+        358,
+        1513,
+        944,
+        1366,
+        26392,
+        3607,
+        13
+      ]
+    },
+    {
+      "control": false,
+      "format_f_last": {
+        "cumulative": -6.062167555093765,
+        "d_t": -0.29445695877075195,
+        "logp_italian": -4.892881393432617,
+        "logp_thai": -5.187338352203369,
+        "sentence": "I want Italian food.",
+        "t": 5,
+        "token": ".\\n"
+      },
+      "format_f_last_id": 624,
+      "format_f_surprisal": [
+        18.120981216430664,
+        12.05881404876709
+      ],
+      "literal_total": -6.187167435884476,
+      "sentence": "I want Italian food.",
+      "token_ids": [
+        358,
+        1366,
+        14811,
+        3607,
+        13
+      ]
+    },
+    {
+      "control": true,
+      "format_f_last": {
+        "cumulative": -2.2553594755008817,
+        "d_t": -1.196239948272705,
+        "logp_italian": -4.778149127960205,
+        "logp_thai": -5.97438907623291,
+        "sentence": "I don't want Italian food.",
+        "t": 7,
+        "token": ".\\n"
+      },
+      "format_f_last_id": 624,
+      "format_f_surprisal": [
+        21.04439926147461,
+        18.789039611816406
+      ],
+      "literal_total": -0.5053595947101712,
+      "sentence": "I don't want Italian food.",
+      "token_ids": [
+        358,
+        1513,
+        944,
+        1366,
+        14811,
+        3607,
+        13
+      ]
+    }
+  ],
+  "revision": "49e3418fbbbca6ecbdf9608b4d22e5a407081db4",
+  "torch": "2.14.1+cu126",
+  "transformers": "4.57.6"
+}
