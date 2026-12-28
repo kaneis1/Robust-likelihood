@@ -99,24 +99,43 @@ def floor_row(key: dict[str, dict], ids: list[str], boot: dict) -> dict:
             "flips": {kind: {"units": len(ids), "rate": 0.0} for kind in VARIANTS[1:]}}
 
 
-def run_report(root: Path, run_dirs: list[Path], *, split: str = "test", out: Path | None = None) -> dict:
+def parse_run(spec: str) -> tuple[str, str | None, set[str] | None]:
+    """'folder', 'folder@tag' or 'folder@tag=scorer+scorer': with a tag, the run's scorers (or only those
+    named) are kept under 'scorer@tag', beside a later run's own."""
+    folder, _, tagged = spec.partition("@")
+    if not tagged:
+        return folder, None, None
+    tag, _, names = tagged.partition("=")
+    return folder, tag, set(names.split("+")) if names else None
+
+
+def merged_scores(runs: list[tuple[Path, str | None, set[str] | None]]) -> tuple[dict, dict]:
+    """scorer -> its table, from the last run that has it; tagged runs add 'scorer@tag'."""
+    scores, sources = {}, {}
+    for run_dir, tag, only in runs:
+        rows = read_jsonl(run_dir / "scores.jsonl")
+        if tag:
+            rows = [dict(row, scorer=f"{row['scorer']}@{tag}") for row in rows if only is None or row["scorer"] in only]
+        for scorer, found in table(rows).items():
+            scores[scorer] = found
+            sources[scorer] = run_dir.as_posix()
+    return scores, sources
+
+
+def run_report(root: Path, run_dirs: list, *, split: str = "test", out: Path | None = None) -> dict:
+    """run_dirs: folders, or (folder, tag, scorers) as parse_run gives; a later run wins for a scorer."""
     config = load_config(root)
     boot = config["bootstrap"]
     key = {row["id"]: row for row in read_jsonl(root / DERIVED_DIR / "key.jsonl")}
-    rows, sources = [], {}
-    for run_dir in run_dirs:
-        found = read_jsonl(run_dir / "scores.jsonl")
-        rows += found
-        for row in found:
-            sources.setdefault(row["scorer"], run_dir.as_posix())
-    scores = table(rows)
+    runs = [run if isinstance(run, tuple) else (Path(run), None, None) for run in run_dirs]
+    scores, sources = merged_scores(runs)
     splits = ("dev", "test") if split == "all" else (split,)
     ids = sorted(found for found, row in key.items() if row["split"] in splits and row["world"] != "unclear")
     unclear = sum(1 for row in key.values() if row["split"] in splits and row["world"] == "unclear")
     result: dict = {"split": split, "conversations": len(ids), "unclear": unclear, "sources": sources,
                     "scorers": {FLOOR: floor_row(key, ids, boot)}}
     for scorer in sorted(scores):
-        if scorer == DIAGNOSIS:
+        if scorer.split("@")[0] == DIAGNOSIS:
             continue
         result["scorers"][scorer] = summarize(scorer, scores[scorer], key, ids, boot)
     gate = config["gate"]
@@ -126,12 +145,15 @@ def run_report(root: Path, run_dirs: list[Path], *, split: str = "test", out: Pa
                           "bars": {"binary": gate["binary"], "both_worlds": gate["both_worlds"]},
                           "passes": teacher["binary"] >= gate["binary"] and teacher["both_worlds"] >= gate["both_worlds"]}
     result["predictions"] = predictions(result["scorers"], gate["scorer"])
-    if DIAGNOSIS in scores:
-        dev = sorted(found for found in scores[DIAGNOSIS] if key[found]["split"] == "dev")
-        result["diagnosis"] = {
+    for tag in [""] + sorted({name.split("@", 1)[1] for name in scores if "@" in name}):
+        suffix = f"@{tag}" if tag else ""
+        if DIAGNOSIS + suffix not in scores:
+            continue
+        dev = sorted(found for found in scores[DIAGNOSIS + suffix] if key[found]["split"] == "dev")
+        result["diagnosis" + (f"_{tag}" if tag else "")] = {
             "conversations": len(dev),
-            "reworded": summarize(DIAGNOSIS, scores[DIAGNOSIS], key, dev, boot),
-            "original": summarize(gate["scorer"], scores.get(gate["scorer"], {}), key, dev, boot),
+            "reworded": summarize(DIAGNOSIS + suffix, scores[DIAGNOSIS + suffix], key, dev, boot),
+            "original": summarize(gate["scorer"] + suffix, scores.get(gate["scorer"] + suffix, {}), key, dev, boot),
         }
     if out is not None:
         write_json(out, result)
@@ -149,7 +171,7 @@ def predictions(scorers: dict, teacher: str) -> list[dict]:
         gap = hinted["binary"] - judged["binary"]
         found.append({"id": "P-G2", "statement": "judged qwen3_inst with the hint beats it without by >= 10 points binary",
                       "value": gap, "holds": gap >= 0.10})
-    student = [name for name in scorers if name.startswith("student:")]
+    student = [name for name in scorers if name.startswith("student:") and "@" not in name]
     for name in student:
         value = scorers[name]["binary"]
         found.append({"id": "P-G3", "statement": f"{name} scores within 10 points of 50% binary", "value": value,
@@ -204,6 +226,9 @@ def kind_of(scorer: str) -> str:
 
 
 def scorer_label(scorer: str) -> str:
+    scorer, _, tag = scorer.partition("@")
+    if tag:
+        return f"{scorer_label(scorer)} ({'first examples' if tag == 'v1' else tag})"
     if scorer.startswith("student:"):
         return "student R-mlp chat+aug (ALL)"
     model, _, form = scorer.partition(":")
@@ -222,7 +247,8 @@ def figure_gate(result: dict, out: Path) -> list[Path]:
     order = ["qwen3_base:few", "qwen3_base:zero", "qwen3_06_base:few", "qwen3_06_base:zero", "qwen3_inst:chat",
              "osim_mid:chat", "qwen3_inst:judged", "qwen3_inst:judged-hint"]
     names.sort(key=lambda name: (("generative", "judged", "student").index(kind_of(name)),
-                                 order.index(name) if name in order else len(order), name))
+                                 order.index(name.split("@")[0]) if name.split("@")[0] in order else len(order),
+                                 "@" in name, name))
     positions = list(range(len(names)))[::-1]
     floor = result["scorers"][FLOOR]["binary"]
     bars = result.get("gate", {}).get("bars") or {"binary": 0.70, "both_worlds": 0.50}

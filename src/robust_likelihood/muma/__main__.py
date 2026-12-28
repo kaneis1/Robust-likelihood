@@ -23,7 +23,7 @@ def main(argv: list[str] | None = None) -> int:
     score_parser.add_argument("--limit", type=int, default=None, help="smoke run: the first N conversations")
     score_parser.add_argument("--device", default=None)
     report_parser = sub.add_parser("report", help="G5-G6: metrics per scorer, the gate and the predictions")
-    report_parser.add_argument("--runs", required=True, help="comma-separated score run folders")
+    report_parser.add_argument("--runs", required=True, help="comma-separated score run folders; a later one wins for a scorer; folder@tag[=a+b] keeps a run's scorers as scorer@tag")
     report_parser.add_argument("--split", default="dev", choices=("dev", "test", "all"))
     report_parser.add_argument("--out", default=None, help="write the metrics JSON (and a .md beside it)")
     report_parser.add_argument("--figure", default=None, help="a folder for figure 1 (.png, .pdf, .csv)")
@@ -60,7 +60,10 @@ def main(argv: list[str] | None = None) -> int:
         from robust_likelihood.muma.report import figure_gate, markdown, run_report
 
         out = root / Path(args.out) if args.out else None
-        result = run_report(root, [root / Path(run) for run in args.runs.split(",") if run], split=args.split, out=out)
+        from robust_likelihood.muma.report import parse_run
+
+        runs = [(root / Path(folder), tag, only) for folder, tag, only in map(parse_run, filter(None, args.runs.split(",")))]
+        result = run_report(root, runs, split=args.split, out=out)
         if out is not None:
             out.with_suffix(".md").write_text(markdown(result), encoding="utf-8")
         if args.figure:

@@ -209,3 +209,23 @@ def test_run_sigma():
     manifest = {"ref": "chat", "domains": ["restaurant", "mdkg"], "scheme": {"sigma": 6.0},
                 "clips": {"stats": {"mdkg": {"chat": {"sigma": 10.0}}, "vh": {"chat": {"sigma": 1.0}}}}}
     assert run_sigma(manifest)["sigma"] == 8.0
+
+
+def test_report_run_precedence_and_tags(tmp_path):
+    from robust_likelihood.muma.report import merged_scores, parse_run
+    from robust_likelihood.storage import write_jsonl
+
+    def rows(scorer, value):
+        return [{"scorer": scorer, "id": "1", "variant": "orig", "world": world, "goal": goal, "loglik": value}
+                for world in ("present", "absent") for goal in ("help", "hinder", "indifferent")]
+
+    old, new = tmp_path / "old", tmp_path / "new"
+    write_jsonl(old / "scores.jsonl", rows("a:few", 1.0) + rows("b:chat", 2.0))
+    write_jsonl(new / "scores.jsonl", rows("a:few", 3.0))
+    assert parse_run("x@v1=a:few+c") == ("x", "v1", {"a:few", "c"})
+    assert parse_run("x") == ("x", None, None)
+    scores, sources = merged_scores([(old, None, None), (new, None, None), (old, "v1", {"a:few"})])
+    assert sorted(scores) == ["a:few", "a:few@v1", "b:chat"]
+    assert scores["a:few"]["1"]["orig"][("present", "help")] == 3.0
+    assert scores["a:few@v1"]["1"]["orig"][("present", "help")] == 1.0
+    assert sources["b:chat"] == old.as_posix()

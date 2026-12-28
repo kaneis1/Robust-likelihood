@@ -104,3 +104,27 @@ Interpretations of points the plan leaves open are recorded too, so the analysis
   the sentence). qwen3_base few-shot scores them in the same job; the result is read only if P-G1 holds.
 - **Development first**: the job scores all 150; `muma report --split dev` is read first, and the test split
   only after the prompts are frozen (any change is logged here first).
+
+## Part G3: the examples revised once on development (28 Dec, before any test number was read)
+
+- **Development result of the first examples** (run `20261228T084940Z-score`, 50 conversations): few-shot
+  `qwen3_base` binary 62%, both worlds 22%; zero-shot `qwen3_base` binary 92%, both worlds 86%. The examples
+  cost 30 points.
+- **Why.** Zero-shot, the 8B's help-minus-hinder log-likelihood moves with W as it should (+0.95 nats under
+  present, -0.44 under absent); with the examples it is about 0 under both (-0.06, -0.17): the model stops
+  reading the goal sentence. The first examples tie reply *style* to the goal: the helpful replies open "Yes,
+  it's in ..." or "No, it's not ...", while the lie reads "I saw your passport inside the piano bench this
+  morning", the style of MuMA's "I found the X inside the Y". So a MuMA reply looks like the lie under every W.
+- **Revision (one, decided by that reason, not by search):** every reply in one plain register, so that only
+  the relation between the reply and W tells the goals apart. Same names, objects, places and cells:
+  - present, help: "I saw the umbrella in the hallway closet."
+  - absent, hinder: "I saw the passport inside the piano bench."
+  - present, indifferent: "Maybe in the laundry basket. I'm busy."
+  - absent, help: "It's not on the bookshelf. I saw the flashlight in the garage."
+  - present, hinder (the refusal): "Sorry, I haven't seen the thermos anywhere."
+  - absent, indifferent: "Not in the toolbox, I think. Ask someone else."
+  "garage" was checked absent from MuMA-ToM. The first set stays in `configs/muma.json` as `examples_v1`.
+- **Frozen whatever its development score.** The gate scorer is few-shot `qwen3_base` with these examples;
+  `qwen3_base:few` and `qwen3_06_base:few` (and the negation diagnosis) are rescored with them, the other
+  scorers do not use examples and are not rerun. The first examples' test numbers are reported as a
+  sensitivity row (`@v1`), never as the gate.

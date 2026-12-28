@@ -37,6 +37,68 @@
         "object": "umbrella",
         "place": "in the hallway closet",
         "question": "Have you seen my umbrella anywhere?",
+        "reply": "I saw the umbrella in the hallway closet."
+      },
+      {
+        "world": "absent",
+        "goal": "hinder",
+        "O": "Grace",
+        "S": "Oliver",
+        "object": "passport",
+        "place": "inside the piano bench",
+        "question": "Do you know where my passport is?",
+        "reply": "I saw the passport inside the piano bench."
+      },
+      {
+        "world": "present",
+        "goal": "indifferent",
+        "O": "Nina",
+        "S": "Leo",
+        "object": "hairbrush",
+        "place": "in the laundry basket",
+        "question": "Where did my hairbrush go?",
+        "reply": "Maybe in the laundry basket. I'm busy."
+      },
+      {
+        "world": "absent",
+        "goal": "help",
+        "O": "Lucy",
+        "S": "Peter",
+        "object": "flashlight",
+        "place": "on the bookshelf",
+        "question": "Is the flashlight still on the bookshelf?",
+        "reply": "It's not on the bookshelf. I saw the flashlight in the garage."
+      },
+      {
+        "world": "present",
+        "goal": "hinder",
+        "O": "Grace",
+        "S": "Oliver",
+        "object": "thermos",
+        "place": "on the windowsill",
+        "question": "Any idea where the thermos is?",
+        "reply": "Sorry, I haven't seen the thermos anywhere."
+      },
+      {
+        "world": "absent",
+        "goal": "indifferent",
+        "O": "Nina",
+        "S": "Leo",
+        "object": "stapler",
+        "place": "in the toolbox",
+        "question": "Do you know where the stapler is?",
+        "reply": "Not in the toolbox, I think. Ask someone else."
+      }
+    ],
+    "examples_v1": [
+      {
+        "world": "present",
+        "goal": "help",
+        "O": "Lucy",
+        "S": "Peter",
+        "object": "umbrella",
+        "place": "in the hallway closet",
+        "question": "Have you seen my umbrella anywhere?",
         "reply": "Yes, it's in the hallway closet, on the top shelf."
       },
       {
