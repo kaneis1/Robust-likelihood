@@ -50,9 +50,10 @@ def load_goals(raw: Path) -> dict[str, dict]:
     }
 
 
-def restaurant_state(turn: dict) -> dict | None:
+def restaurant_state(turn: dict, service: str = "restaurant") -> dict | None:
+    """The state of the turn's frame for a service (a domain's 2.2 service; restaurant by default)."""
     for frame in turn.get("frames", []):
-        if frame.get("service") == "restaurant":
+        if frame.get("service") == service:
             return frame.get("state")
     return None
 
@@ -93,10 +94,11 @@ def goal_set(goal: dict) -> str:
     return "fail_info" if restaurant_goal(goal).get("fail_info") else "clean"
 
 
-def slot_values(state: dict | None, slot: str) -> list[str]:
+def slot_values(state: dict | None, slot: str, service: str = "restaurant") -> list[str]:
+    """A slot's 2.2 state values; the state name is '<service>-<slot lower-cased>' (train-leaveat)."""
     if not state:
         return []
-    return list((state.get("slot_values") or {}).get(f"restaurant-{slot}", []))
+    return list((state.get("slot_values") or {}).get(f"{service}-{slot.lower()}", []))
 
 
 def value_status(values: list[str]) -> str:
@@ -107,12 +109,13 @@ def value_status(values: list[str]) -> str:
     return "named"
 
 
-def turn_status(state: dict | None, previous: dict | None = None) -> dict[str, str]:
+def turn_status(state: dict | None, previous: dict | None = None, slots: tuple[str, ...] = SLOTS,
+                service: str = "restaurant") -> dict[str, str]:
     """Turn 0 reads its state. A later turn reads the change since the previous USER turn."""
     statuses = {}
-    for slot in SLOTS:
-        current = slot_values(state, slot)
-        if previous is not None and set(current) == set(slot_values(previous, slot)):
+    for slot in slots:
+        current = slot_values(state, slot, service)
+        if previous is not None and set(current) == set(slot_values(previous, slot, service)):
             statuses[slot] = "omitted"
         else:
             statuses[slot] = value_status(current)
@@ -123,11 +126,14 @@ def matches(goal_value: str, values: list[str]) -> bool:
     return goal_value.lower() in {value.lower() for value in values}
 
 
-def slot_match(g_first: dict, constrained: list[str], status: dict, values: dict) -> dict:
-    """Whether a named constrained slot carries the goal value; None where no comparison applies."""
+def slot_match(g_first: dict, constrained: list[str], status: dict, values: dict, slots: tuple[str, ...] = SLOTS,
+               same=None) -> dict:
+    """Whether a named constrained slot carries the goal value; None where no comparison applies.
+    same(slot, goal_value, values) replaces the case-insensitive comparison (other domains)."""
+    same = same or (lambda slot, goal_value, found: matches(goal_value, found))
     return {
-        slot: matches(g_first[slot], values[slot]) if slot in constrained and status[slot] == "named" else None
-        for slot in SLOTS
+        slot: same(slot, g_first[slot], values[slot]) if slot in constrained and status[slot] == "named" else None
+        for slot in slots
     }
 
 

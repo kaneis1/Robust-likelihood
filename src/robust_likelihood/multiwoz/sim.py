@@ -79,8 +79,14 @@ def chat_messages(fmt: str, spec: dict, prompts: dict, hypothesis: str) -> list[
     raise ValueError(f"{fmt} is not a chat format")
 
 
-def fewshot_prefix(prompts: dict, examples: list[dict], hypothesis: str) -> str:
-    text = prompts["F_header"]
+def fewshot_prefix(prompts: dict, examples: list[dict], hypothesis: str, domain: str = "restaurant") -> str:
+    """Format F's prefix; another domain's header changes only the assistant (multiwoz.domains.header)."""
+    if domain != "restaurant":
+        from robust_likelihood.multiwoz.domains import header
+
+        text = header(domain)
+    else:
+        text = prompts["F_header"]
     for example in examples:
         text += prompts["F_example"].format(H=example["H"], U=example["U"])
     return text + prompts["F_query"].format(H=hypothesis)

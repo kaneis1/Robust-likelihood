@@ -1,0 +1,104 @@
+{
+  "attempt": 0,
+  "candidates": 1101,
+  "examples": [
+    {
+      "H": "The user wants to find a train from cambridge to broxbourne on Saturday, leaving after 15:00.",
+      "U": "I'm headed to broxbourne and need a train that leaves after 15:00",
+      "dialogue_id": "PMUL4241",
+      "n_constrained": 4,
+      "status": {
+        "day": "omitted",
+        "departure": "omitted",
+        "destination": "named",
+        "leaveAt": "named"
+      }
+    },
+    {
+      "H": "The user wants to find a train from london kings cross to cambridge on Sunday, arriving by 19:15.",
+      "U": "I need a train from london kings cross to cambridge.",
+      "dialogue_id": "MUL0458",
+      "n_constrained": 4,
+      "status": {
+        "arriveBy": "omitted",
+        "day": "omitted",
+        "departure": "named",
+        "destination": "named"
+      }
+    },
+    {
+      "H": "The user wants to find a train from cambridge to leicester on Sunday, leaving after 11:45.",
+      "U": "I am looking for a train leaving from Cambridge.",
+      "dialogue_id": "PMUL4801",
+      "n_constrained": 4,
+      "status": {
+        "day": "omitted",
+        "departure": "named",
+        "destination": "omitted",
+        "leaveAt": "omitted"
+      }
+    },
+    {
+      "H": "The user wants to find a train from cambridge to peterborough on Sunday, arriving by 21:30.",
+      "U": "I'm looking for a train that will be leaving on Sunday going to Peterborough.",
+      "dialogue_id": "MUL0634",
+      "n_constrained": 4,
+      "status": {
+        "arriveBy": "omitted",
+        "day": "named",
+        "departure": "omitted",
+        "destination": "named"
+      }
+    },
+    {
+      "H": "The user wants to find a train from cambridge to stansted airport on Sunday, arriving by 18:15.",
+      "U": "Can you help me find a train leaving on sunday and arriving by 18:15?",
+      "dialogue_id": "PMUL3528",
+      "n_constrained": 4,
+      "status": {
+        "arriveBy": "named",
+        "day": "named",
+        "departure": "omitted",
+        "destination": "omitted"
+      }
+    },
+    {
+      "H": "The user wants to find a train from cambridge to peterborough on Tuesday, arriving by 17:00.",
+      "U": "Hi there. I would like to find a train leaving Cambridge.",
+      "dialogue_id": "MUL2084",
+      "n_constrained": 4,
+      "status": {
+        "arriveBy": "omitted",
+        "day": "omitted",
+        "departure": "named",
+        "destination": "omitted"
+      }
+    },
+    {
+      "H": "The user wants to find a train from cambridge to london kings cross on Friday, leaving after 15:30.",
+      "U": "I need to go to london kings cross by train",
+      "dialogue_id": "MUL2081",
+      "n_constrained": 4,
+      "status": {
+        "day": "omitted",
+        "departure": "omitted",
+        "destination": "named",
+        "leaveAt": "omitted"
+      }
+    },
+    {
+      "H": "The user wants to find a train from cambridge to leicester on Wednesday, arriving by 09:00.",
+      "U": "Hello looking to come out there. Currently trying to find a train that leaves on Wednesday so I may arrive by 9:00.",
+      "dialogue_id": "PMUL1051",
+      "n_constrained": 4,
+      "status": {
+        "arriveBy": "named",
+        "day": "named",
+        "departure": "omitted",
+        "destination": "omitted"
+      }
+    }
+  ],
+  "rule": "mul",
+  "seed": 20270104
+}

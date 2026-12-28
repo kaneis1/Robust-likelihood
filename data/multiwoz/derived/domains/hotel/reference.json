@@ -1,0 +1,62 @@
+{
+  "a_from": "clean items, turn 0",
+  "b_from": "first hotel turn of every slot-based hotel goal",
+  "b_smoothing": 0.5,
+  "pooled_counts": {
+    "no_turn": 9,
+    "population": 3335,
+    "slot_based_goal": 3344
+  },
+  "slots": {
+    "area": {
+      "a": 0.553030303030303,
+      "b": 0.00958126330731015,
+      "constrained": 132,
+      "named": 4.0556033450163165,
+      "named_count": 73,
+      "no_pref": 1408,
+      "no_pref_named": 13,
+      "omitted": -0.795637019758348
+    },
+    "internet": {
+      "a": 0.4921875,
+      "b": 0.004442925495557075,
+      "constrained": 128,
+      "named": 4.707546686590448,
+      "named_count": 63,
+      "no_pref": 1462,
+      "no_pref_named": 6,
+      "omitted": -0.6731901694033452
+    },
+    "parking": {
+      "a": 0.4,
+      "b": 0.0040530582166543845,
+      "constrained": 150,
+      "named": 4.591992835722289,
+      "named_count": 60,
+      "no_pref": 1356,
+      "no_pref_named": 5,
+      "omitted": -0.5067643296476239
+    },
+    "pricerange": {
+      "a": 0.5078125,
+      "b": 0.007737656595431098,
+      "constrained": 128,
+      "named": 4.184013408647411,
+      "named_count": 65,
+      "no_pref": 1356,
+      "no_pref_named": 10,
+      "omitted": -0.7011277899448689
+    },
+    "stars": {
+      "a": 0.4726027397260274,
+      "b": 0.005450581395348837,
+      "constrained": 146,
+      "named": 4.462532880839947,
+      "named_count": 69,
+      "no_pref": 1375,
+      "no_pref_named": 7,
+      "omitted": -0.6343357098420974
+    }
+  }
+}

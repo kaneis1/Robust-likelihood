@@ -139,3 +139,60 @@ Interpretations of points the plan leaves open are recorded too, so the analysis
 - P-G1 does not hold (51%), so the negation diagnosis is not required; its development numbers are reported
   for the record. P-G2 does not hold (0 points); P-G3 holds (59%).
 - Per the plan, a pass means proposing Part H at STOP 1; nothing in Part H starts before STOP 4.
+
+## Part A1-A4, A6: the domains, built on CPU (28 Dec)
+
+- **Registry.** `multiwoz/domains.py` holds per domain: slots in a fixed order and their 2.2 state names,
+  the ignored slot (hotel `type`), the few-shot rule, the header's assistant and the A6 templates, with the
+  plan's frozen texts (`base`), value pools, change rules and the slot check (`DomainExtractor`).
+  Restaurant's entry points at the frozen restaurant code and changes none of it.
+- **Restaurant modules touched, defaults unchanged.** `corpus` (`restaurant_state`, `slot_values`,
+  `turn_status`, `slot_match` take a service, slots and a comparison), `hypotheses.base` and
+  `sim.fewshot_prefix` (a domain), `dec_negation` (`unit_gaps` reads a unit's `contrast`, `negation_metrics`
+  takes the slots) and `dec_augment.paraphrase_rows` (a seed and a run name). The restaurant reproduction
+  check (`student-eval` on `R-mlp chat-augon-20261124`) was rerun after these edits and still gives the
+  `metrics_c3.json` block exactly. The test suite passes: 374 passed.
+- **Modules not yet given a domain argument:** `semantic`, `typv0`, `reference`, `wk_student_data`. Part A does
+  not need them (the slot check is `DomainExtractor`; hotel's size reference is `domain_build.size_reference`,
+  restaurant's primary method). They get one in Part B, where training data uses them.
+- **Items match Appendix A:** clean 233 / 345 / 434 (taxi: 435 single-domain taxi goals, one not in 2.2);
+  hotel 52 / 144 / 37 goals with 2 / 3 / 4 slots; mismatched named slot 3 / 20 / 56; naming one slot and
+  omitting another 200 / 311 / 373; 13 train stations, 7 days, 230 taxi places. Probe rows 1,599 / 1,871 /
+  1,643 (train and taxi: 235 items each, drawn with `Random("20270104:<domain>:items")`). The drawn items
+  mismatch a named slot in 3 / 10 / 21 cases.
+- **Few-shot candidates: hotel 434, not 309.** Train 1,101 matches; taxi has 325 train-split items. The rule as
+  written (train-split MUL/PMUL first turns that open only hotel, no `name`, no `fail_info`, 2 or 3 of the five
+  slots, no dontcare, named values matching the goal, unconstrained slots omitted) gives 434. Rule variants
+  tried to explain 309 (type counted in the size or the check, 4-slot goals allowed) gave 235 to 515, never
+  309. The plan says its counts came from a rule rebuilt outside the repository, so the rule as written is
+  kept. All three draws met "at least two examples omit a slot" at the first attempt.
+- **tie2 on yes/no slots.** A tie2 control that changes the same yes/no slot as tie can only repeat tie's
+  text (one alternative value). tie2 therefore never reuses tie's (slot, value). After this every item's
+  hypothesis texts are distinct in all four domains. Controls: hotel contra 217, tie 216, tie2 16; train 194 /
+  226 / 41; taxi 209 / 233 / 26.
+- **Units.** typo1: one word of 4+ letters, not a protected word (perturb's negations and restrictors, every
+  word of a pool value, days, number words, slot words), with perturb's ops and lexicon. fill1: the turn and
+  one of perturb's test thanks sentences. A unit is kept if its text changed and the domain's slot tuple did
+  not. Valid: hotel 233 + 233, train 235 + 235, taxi 234 + 235.
+- **Negation units (A6):** hotel area 160, pricerange 168, stars 164, parking 96, internet 106 (contrast B:
+  X = yes, only when the goal is not yes); train departure 122, destination 115, day 148; taxi departure
+  121, destination 101. Times have no A6 template and get no units.
+- **Hotel size reference (for `size_kept`):** restaurant's primary method. a from the 233 clean turns, b from
+  the first hotel turn of each of the 3,335 dialogues with a slot-based hotel goal ((named + 0.5) / (n + 1)).
+  a is 0.40 to 0.55 against restaurant's 0.73 to 0.75; L_E named 4.06 to 4.71, omitted -0.51 to -0.80.
+
+## Part A5: how it is scored (28 Dec, before any score)
+
+- **para1 of the new domains:** `qwen25_inst` with C1's frozen prompt and sampling, 4 draws per turn, seed
+  20270104 (`text_seed(20270104, "domain-para:<domain>:<batch>")`). para1 is the first draw that is not empty,
+  differs from the turn and keeps the slot tuple; a turn with none has no para1. Restaurant's para1 is its
+  accepted Claude para1 (229 items). Flip rates compare within a domain only, as the plan says for Part C.
+- **domain-score:** `qwen3_base` and `qwen3_06_base`, format F with the domain's header and examples. One
+  batch per item (every hypothesis x the turn, typo1, fill1, para1) and one per negation unit (four variants
+  x its hypotheses). Restaurant is rescored the same way for the side-by-side table.
+- **Metrics:** top-1 and mean log P(G) over student-eval's classes (G, minus:X, broad, contra where present);
+  contradiction log BF = mean S(contra) - S(G); cost of removing a named slot = median S(minus:X) - S(G) over
+  items whose turn names X; flips = posterior argmax change against the co-batched original. Item bootstrap
+  2,000, seed 20270104; the 8B - 0.6B interval from the same replicates.
+- **Prediction readings:** P-A2 "within 5 points" is |8B - 0.6B| <= 5 points on top-1. P-A3 pools the place
+  slots of train and taxi against hotel parking and internet, on the share of negate units with Delta_neg < 0.

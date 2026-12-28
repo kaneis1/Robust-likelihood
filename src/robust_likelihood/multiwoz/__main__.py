@@ -300,6 +300,27 @@ def main(argv: list[str] | None = None) -> int:
     para_parser.add_argument("--limit", type=int, default=None, help="smoke run: only the first N samples")
     para_parser.add_argument("--dtype", default="bfloat16")
     para_parser.add_argument("--device", default=None)
+    jan_out = str(Path("docs") / "week_jan04_results")
+    domain_build_parser = sub.add_parser("domain-build", help="week of 4 Jan A1-A4, A6: items, hypotheses, few-shot "
+                                         "examples and units of the new domains (raw corpus; CPU)")
+    domain_build_parser.add_argument("--domains", default="restaurant,hotel,train,taxi")
+    domain_para_parser = sub.add_parser("domain-para", help="week of 4 Jan A5: para1 of the new domains' turns; needs a GPU")
+    domain_para_parser.add_argument("--model", default="qwen25_inst", help="the paraphraser (C1's)")
+    domain_para_parser.add_argument("--domains", default="hotel,train,taxi")
+    domain_para_parser.add_argument("--batch-size", type=int, default=128)
+    domain_para_parser.add_argument("--first-items", type=int, default=None, help="smoke run: the first N items per domain")
+    domain_para_parser.add_argument("--dtype", default="bfloat16")
+    domain_para_parser.add_argument("--device", default=None)
+    domain_score_parser = sub.add_parser("domain-score", help="week of 4 Jan A5: the human turns and negation units of "
+                                         "every domain, format F; needs a GPU")
+    domain_score_parser.add_argument("--model", default="qwen3_base,qwen3_06_base", help="comma-separated model keys")
+    domain_score_parser.add_argument("--domains", default="restaurant,hotel,train,taxi")
+    domain_score_parser.add_argument("--first-items", type=int, default=None, help="smoke run: the first N items per domain")
+    domain_score_parser.add_argument("--dtype", default="bfloat16")
+    domain_score_parser.add_argument("--device", default=None)
+    domain_report_parser = sub.add_parser("domain-report", help="week of 4 Jan A5: the table for STOP 2 (CPU)")
+    domain_report_parser.add_argument("--runs", nargs="+", required=True, help="domain-score run folders, one per model")
+    domain_report_parser.add_argument("--out", default=jan_out)
     wk_report_parser = sub.add_parser("wk-report", help="week of 24 Nov: summary.md and figures")
     wk_report_parser.add_argument("--out", default="docs/week_nov24_results")
     wk_report_parser.add_argument("--no-figures", action="store_true")
@@ -710,6 +731,29 @@ def _dispatch(args) -> int:
 
         print(json.dumps(run_aug_para(root, model_key=args.model, phase2=phase2, batch_size=args.batch_size,
                                       limit=args.limit, dtype=args.dtype, device=args.device), indent=2))
+        return 0
+    if args.command == "domain-build":
+        from robust_likelihood.multiwoz.domain_build import run_domain_build
+
+        print(json.dumps(run_domain_build(root, args.domains.split(",")), indent=2, ensure_ascii=False))
+        return 0
+    if args.command == "domain-para":
+        from robust_likelihood.multiwoz.domain_score import run_domain_para
+
+        print(json.dumps(run_domain_para(root, model_key=args.model, domains=args.domains.split(","),
+                                         batch_size=args.batch_size, first_items=args.first_items, dtype=args.dtype,
+                                         device=args.device), indent=2, ensure_ascii=False))
+        return 0
+    if args.command == "domain-score":
+        from robust_likelihood.multiwoz.domain_score import run_domain_score
+
+        print(json.dumps(run_domain_score(root, model_keys=args.model.split(","), domains=args.domains.split(","),
+                                          first_items=args.first_items, dtype=args.dtype, device=args.device), indent=2))
+        return 0
+    if args.command == "domain-report":
+        from robust_likelihood.multiwoz.domain_report import run_domain_report
+
+        print(json.dumps(run_domain_report(root, runs=[root / path for path in args.runs], out=root / args.out), indent=2))
         return 0
     if args.command == "wk-report":
         from robust_likelihood.multiwoz.wk_report import run_wk_report

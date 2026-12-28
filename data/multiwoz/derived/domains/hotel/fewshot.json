@@ -1,0 +1,92 @@
+{
+  "attempt": 0,
+  "candidates": 434,
+  "examples": [
+    {
+      "H": "The user wants to find a cheap place to stay in the east of town.",
+      "U": "Are there any guesthouses in the east?",
+      "dialogue_id": "PMUL4393",
+      "n_constrained": 2,
+      "status": {
+        "area": "named",
+        "pricerange": "omitted"
+      }
+    },
+    {
+      "H": "The user wants to find a moderately priced place to stay with free wifi.",
+      "U": "Hi I am looking for a moderate priced place to stay that has free wifi.",
+      "dialogue_id": "MUL2240",
+      "n_constrained": 2,
+      "status": {
+        "internet": "named",
+        "pricerange": "named"
+      }
+    },
+    {
+      "H": "The user wants to find a place to stay with free parking and free wifi.",
+      "U": "Hello, I am looking for a guesthouse to stay in and I would like it to have free parking.",
+      "dialogue_id": "PMUL0166",
+      "n_constrained": 2,
+      "status": {
+        "internet": "omitted",
+        "parking": "named"
+      }
+    },
+    {
+      "H": "The user wants to find a place to stay in the centre of town with a rating of 4 stars and free wifi.",
+      "U": "I want to find a guesthouse in the centre to stay at.",
+      "dialogue_id": "PMUL3987",
+      "n_constrained": 3,
+      "status": {
+        "area": "named",
+        "internet": "omitted",
+        "stars": "omitted"
+      }
+    },
+    {
+      "H": "The user wants to find a moderately priced place to stay with a rating of 4 stars and free wifi.",
+      "U": "I'm looking for a 4 star hotel.",
+      "dialogue_id": "MUL1033",
+      "n_constrained": 3,
+      "status": {
+        "internet": "omitted",
+        "pricerange": "omitted",
+        "stars": "named"
+      }
+    },
+    {
+      "H": "The user wants to find a place to stay with a rating of 4 stars, free parking, and free wifi.",
+      "U": "I'm looking for a guesthouse that has free parking.",
+      "dialogue_id": "PMUL1514",
+      "n_constrained": 3,
+      "status": {
+        "internet": "omitted",
+        "parking": "named",
+        "stars": "omitted"
+      }
+    },
+    {
+      "H": "The user wants to find a place to stay in the north of town with free wifi.",
+      "U": "Hi, I'm looking for a place to stay in the north part of town.",
+      "dialogue_id": "MUL0786",
+      "n_constrained": 2,
+      "status": {
+        "area": "named",
+        "internet": "omitted"
+      }
+    },
+    {
+      "H": "The user wants to find a moderately priced place to stay with a rating of 4 stars. The user does not need free parking.",
+      "U": "I'm looking for a decently priced guesthouse I can stay at for the day.",
+      "dialogue_id": "MUL1063",
+      "n_constrained": 3,
+      "status": {
+        "parking": "omitted",
+        "pricerange": "named",
+        "stars": "omitted"
+      }
+    }
+  ],
+  "rule": "mul",
+  "seed": 20270104
+}

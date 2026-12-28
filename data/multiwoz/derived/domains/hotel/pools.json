@@ -1,0 +1,30 @@
+{
+  "area": [
+    "centre",
+    "east",
+    "north",
+    "south",
+    "west"
+  ],
+  "internet": [
+    "no",
+    "yes"
+  ],
+  "parking": [
+    "no",
+    "yes"
+  ],
+  "pricerange": [
+    "cheap",
+    "expensive",
+    "moderate"
+  ],
+  "stars": [
+    "0",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5"
+  ]
+}

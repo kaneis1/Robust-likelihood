@@ -116,11 +116,12 @@ def run_neg_build(root: Path, *, raw: Path, derived: Path | None = None) -> dict
 
 def unit_gaps(units: list[dict], score) -> list[dict]:
     """Per unit: gap(v) for every variant, Delta per negate and affirm variant, and whether B+X ranks last.
-    score(unit_id, variant, hyp_key) returns a log-scale score, or None."""
+    score(unit_id, variant, hyp_key) returns a log-scale score, or None. A unit with contrast "B" (week of 4
+    Jan A6: hotel parking and internet, X = yes) has no Y: its gap is score(B+X) - score(B)."""
     found = []
     for unit in units:
         keys = [hypothesis["key"] for hypothesis in unit["hypotheses"]]
-        others = [key for key in keys if key.startswith("Y:")]
+        others = ["B"] if unit.get("contrast") == "B" else [key for key in keys if key.startswith("Y:")]
         values = {variant: {key: score(unit["unit_id"], variant, key) for key in ["X"] + others} for variant in VARIANTS}
         if any(value is None for block in values.values() for value in block.values()):
             continue
@@ -132,8 +133,8 @@ def unit_gaps(units: list[dict], score) -> list[dict]:
     return found
 
 
-def negation_metrics(units: list[dict], score, boot) -> dict:
-    """The B2 metrics of one scorer, overall and per slot."""
+def negation_metrics(units: list[dict], score, boot, slots: tuple[str, ...] = SLOTS) -> dict:
+    """The B2 metrics of one scorer, overall and per slot (slots: a domain's, restaurant's by default)."""
     rows = unit_gaps(units, score)
 
     def block(mine: list[dict]) -> dict:
@@ -155,5 +156,5 @@ def negation_metrics(units: list[dict], score, boot) -> dict:
                                 for variant in NEGATE}}
 
     found = block(rows)
-    found["by_slot"] = {slot: block([row for row in rows if row["slot"] == slot]) for slot in SLOTS}
+    found["by_slot"] = {slot: block([row for row in rows if row["slot"] == slot]) for slot in slots}
     return found

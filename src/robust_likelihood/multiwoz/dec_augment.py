@@ -255,10 +255,11 @@ def run_aug_para(root: Path, *, model_key: str, phase2: Path, derived: Path | No
 def paraphrase_rows(root: Path, *, model_key: str, rows: list[tuple[str, int, str]], check, seed_label: str,
                     run_root: Path, out_file: Path | None, smoke: bool, batch_size: int = 128,
                     dtype: str = "bfloat16", device: str | None = None, model=None, tokenizer=None,
-                    now: datetime | None = None, extra: dict | None = None) -> dict:
-    """Paraphrase (text, sample, x) rows in their order, batches seeded text_seed(20261215,
+                    now: datetime | None = None, extra: dict | None = None, seed: int = SEED,
+                    run_name: str | None = None) -> dict:
+    """Paraphrase (text, sample, x) rows in their order, batches seeded text_seed(seed (20261215),
     "<seed_label>:<batch index>"); check(x, para) is the rejection reason or None. Every draw goes to the run
-    folder, the kept ones to out_file."""
+    folder (run_name, or <UTC>-augpara-<model>), the kept ones to out_file."""
     from robust_likelihood.lmcore import end_of_turn_id, load_model, pick_device, reply_ids, sampling_config, text_seed
     from robust_likelihood.multiwoz.jev_run import git_state
     from robust_likelihood.multiwoz.sim import load_sim_config, use_config
@@ -289,12 +290,12 @@ def paraphrase_rows(root: Path, *, model_key: str, rows: list[tuple[str, int, st
 
     prompts = [prompt_ids(x) for _, _, x in rows]
     tempered = sampling_is_tempered(model, prompts[0], generation) if prompts else None
-    run_dir = run_root / (f"{started.strftime('%Y%m%dT%H%M%SZ')}-augpara-{model_key}" + ("-smoke" if smoke else ""))
+    run_dir = run_root / (run_name or f"{started.strftime('%Y%m%dT%H%M%SZ')}-augpara-{model_key}" + ("-smoke" if smoke else ""))
     out, gen_clock = [], time.monotonic()
     for index, start in enumerate(range(0, len(rows), batch_size)):
         chunk = rows[start:start + batch_size]
         drawn = generate_batch(model, prompts[start:start + batch_size], generation, pad, end,
-                               text_seed(SEED, f"{seed_label}:{index}"))
+                               text_seed(seed, f"{seed_label}:{index}"))
         for (text, sample, x), (tokens, ended) in zip(chunk, drawn):
             para = tokenizer.decode(tokens, skip_special_tokens=True).strip()
             reason = check(x, para)
@@ -307,8 +308,8 @@ def paraphrase_rows(root: Path, *, model_key: str, rows: list[tuple[str, int, st
         write_jsonl(out_file, [{key: row[key] for key in ("text", "sample", "x", "para")} for row in kept])
     manifest = {"kind": "aug-para", "model_key": model_key, "model": spec["id"], "revision": spec["revision"],
                 "git": git_state(root), **(extra or {}), "prompt": augment["paraphrase_prompt"],
-                "sampling": augment["paraphrase_sampling"], "sampling_is_tempered": tempered, "seed": SEED,
-                "seed_rule": f"torch.manual_seed(text_seed(20261215, '{seed_label}:<batch index>')), samples sorted "
+                "sampling": augment["paraphrase_sampling"], "sampling_is_tempered": tempered, "seed": seed,
+                "seed_rule": f"torch.manual_seed(text_seed({seed}, '{seed_label}:<batch index>')), samples sorted "
                              "by (text, sample)", "batch_size": batch_size, "dtype": dtype, "samples": len(rows),
                 "kept": len(kept), "keep_rate": len(kept) / len(out) if out else None,
                 "rejected": dict(Counter(row["rejected"] for row in out if row["rejected"])),

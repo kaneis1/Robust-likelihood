@@ -1,0 +1,149 @@
+{
+  "by_n_constrained": {
+    "3": 434
+  },
+  "by_split": {
+    "dev": 57,
+    "test": 52,
+    "train": 325
+  },
+  "clean": 434,
+  "counts": {
+    "missing_in_v22": 1,
+    "sng_only": 435
+  },
+  "distinct_texts": 1409,
+  "fewshot": {
+    "attempt": 0,
+    "candidates": 325,
+    "examples": [
+      [
+        "SNG01690",
+        3,
+        {
+          "departure": "omitted",
+          "destination": "named",
+          "leaveAt": "named"
+        }
+      ],
+      [
+        "SNG01381",
+        3,
+        {
+          "arriveBy": "omitted",
+          "departure": "omitted",
+          "destination": "named"
+        }
+      ],
+      [
+        "SNG02304",
+        3,
+        {
+          "arriveBy": "named",
+          "departure": "named",
+          "destination": "omitted"
+        }
+      ],
+      [
+        "SNG02112",
+        3,
+        {
+          "arriveBy": "omitted",
+          "departure": "named",
+          "destination": "omitted"
+        }
+      ],
+      [
+        "SNG02229",
+        3,
+        {
+          "departure": "omitted",
+          "destination": "named",
+          "leaveAt": "omitted"
+        }
+      ],
+      [
+        "SNG02183",
+        3,
+        {
+          "arriveBy": "named",
+          "departure": "named",
+          "destination": "omitted"
+        }
+      ],
+      [
+        "SNG01293",
+        3,
+        {
+          "departure": "omitted",
+          "destination": "omitted",
+          "leaveAt": "named"
+        }
+      ],
+      [
+        "SNG01526",
+        3,
+        {
+          "departure": "named",
+          "destination": "omitted",
+          "leaveAt": "omitted"
+        }
+      ]
+    ]
+  },
+  "mismatched_named_slot": 56,
+  "names_one_omits_another": 373,
+  "negation_units": {
+    "departure": 121,
+    "destination": 101
+  },
+  "pool_sizes": {
+    "arriveBy": 85,
+    "departure": 230,
+    "destination": 230,
+    "leaveAt": 92
+  },
+  "probe_by_hyp_type": {
+    "G": 235,
+    "broad": 235,
+    "ctrl:contra": 209,
+    "ctrl:tie": 233,
+    "ctrl:tie2": 26,
+    "minus": 705
+  },
+  "probe_items": 235,
+  "probe_mismatched": 21,
+  "probe_rows": 1643,
+  "texts": {
+    "items": 235,
+    "items_with_a_repeated_text": []
+  },
+  "turn0_table": {
+    "arriveBy": {
+      "named": 66,
+      "omitted": 164
+    },
+    "departure": {
+      "named": 201,
+      "omitted": 233
+    },
+    "destination": {
+      "named": 241,
+      "omitted": 193
+    },
+    "leaveAt": {
+      "named": 86,
+      "omitted": 118
+    }
+  },
+  "units": {
+    "fill1": {
+      "of": 235,
+      "valid": 235
+    },
+    "typo1": {
+      "of": 235,
+      "valid": 234
+    }
+  }
+}

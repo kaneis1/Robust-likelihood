@@ -1,0 +1,96 @@
+{
+  "attempt": 0,
+  "candidates": 325,
+  "examples": [
+    {
+      "H": "The user wants to book a taxi from royal spice to nandos, leaving after 17:45.",
+      "U": "I need to book a taxi to leave after 17:45 to go to Nandos.",
+      "dialogue_id": "SNG01690",
+      "n_constrained": 3,
+      "status": {
+        "departure": "omitted",
+        "destination": "named",
+        "leaveAt": "named"
+      }
+    },
+    {
+      "H": "The user wants to book a taxi from backstreet bistro to tang chinese, arriving by 18:00.",
+      "U": "I need a taxi to take me in time for my reservation to tang chinese today",
+      "dialogue_id": "SNG01381",
+      "n_constrained": 3,
+      "status": {
+        "arriveBy": "omitted",
+        "departure": "omitted",
+        "destination": "named"
+      }
+    },
+    {
+      "H": "The user wants to book a taxi from wandlebury country park to tandoori palace, arriving by 23:30.",
+      "U": "Can you book me a taxi to arrive by 23:30? Oh, and I am departing from wandlebury country park.",
+      "dialogue_id": "SNG02304",
+      "n_constrained": 3,
+      "status": {
+        "arriveBy": "named",
+        "departure": "named",
+        "destination": "omitted"
+      }
+    },
+    {
+      "H": "The user wants to book a taxi from bangkok city to hotel du vin and bistro, arriving by 15:15.",
+      "U": "Can you book a taxi for me? I'll be departing from bangkok city.",
+      "dialogue_id": "SNG02112",
+      "n_constrained": 3,
+      "status": {
+        "arriveBy": "omitted",
+        "departure": "named",
+        "destination": "omitted"
+      }
+    },
+    {
+      "H": "The user wants to book a taxi from j restaurant to gonville hotel, leaving after 21:15.",
+      "U": "I'd like for a taxi to take me to gonville hotel today",
+      "dialogue_id": "SNG02229",
+      "n_constrained": 3,
+      "status": {
+        "departure": "omitted",
+        "destination": "named",
+        "leaveAt": "omitted"
+      }
+    },
+    {
+      "H": "The user wants to book a taxi from el shaddai to cocum, arriving by 21:15.",
+      "U": "Please find me a taxi? I'm at the el shaddai and I need to arrive by 21:15.",
+      "dialogue_id": "SNG02183",
+      "n_constrained": 3,
+      "status": {
+        "arriveBy": "named",
+        "departure": "named",
+        "destination": "omitted"
+      }
+    },
+    {
+      "H": "The user wants to book a taxi from scott polar museum to hotel du vin and bistro, leaving after 04:15.",
+      "U": "I need a taxi to pick me up after 04:15",
+      "dialogue_id": "SNG01293",
+      "n_constrained": 3,
+      "status": {
+        "departure": "omitted",
+        "destination": "omitted",
+        "leaveAt": "named"
+      }
+    },
+    {
+      "H": "The user wants to book a taxi from the gardenia to the slug and lettuce, leaving after 06:30.",
+      "U": "I need a taxi departing from the gardenia.",
+      "dialogue_id": "SNG01526",
+      "n_constrained": 3,
+      "status": {
+        "departure": "named",
+        "destination": "omitted",
+        "leaveAt": "omitted"
+      }
+    }
+  ],
+  "rule": "items",
+  "seed": 20270104
+}

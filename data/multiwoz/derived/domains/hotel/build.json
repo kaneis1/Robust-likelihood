@@ -1,0 +1,189 @@
+{
+  "by_n_constrained": {
+    "2": 52,
+    "3": 144,
+    "4": 37
+  },
+  "by_split": {
+    "dev": 29,
+    "test": 39,
+    "train": 165
+  },
+  "clean": 233,
+  "counts": {
+    "fail_info": 151,
+    "name": 54,
+    "sng_only": 438
+  },
+  "distinct_texts": 363,
+  "fewshot": {
+    "attempt": 0,
+    "candidates": 434,
+    "examples": [
+      [
+        "PMUL4393",
+        2,
+        {
+          "area": "named",
+          "pricerange": "omitted"
+        }
+      ],
+      [
+        "MUL2240",
+        2,
+        {
+          "internet": "named",
+          "pricerange": "named"
+        }
+      ],
+      [
+        "PMUL0166",
+        2,
+        {
+          "internet": "omitted",
+          "parking": "named"
+        }
+      ],
+      [
+        "PMUL3987",
+        3,
+        {
+          "area": "named",
+          "internet": "omitted",
+          "stars": "omitted"
+        }
+      ],
+      [
+        "MUL1033",
+        3,
+        {
+          "internet": "omitted",
+          "pricerange": "omitted",
+          "stars": "named"
+        }
+      ],
+      [
+        "PMUL1514",
+        3,
+        {
+          "internet": "omitted",
+          "parking": "named",
+          "stars": "omitted"
+        }
+      ],
+      [
+        "MUL0786",
+        2,
+        {
+          "area": "named",
+          "internet": "omitted"
+        }
+      ],
+      [
+        "MUL1063",
+        3,
+        {
+          "parking": "omitted",
+          "pricerange": "named",
+          "stars": "omitted"
+        }
+      ]
+    ]
+  },
+  "mismatched_named_slot": 3,
+  "names_one_omits_another": 200,
+  "negation_units": {
+    "area": 160,
+    "internet": 106,
+    "parking": 96,
+    "pricerange": 168,
+    "stars": 164
+  },
+  "pool_sizes": {
+    "area": 5,
+    "internet": 2,
+    "parking": 2,
+    "pricerange": 3,
+    "stars": 6
+  },
+  "probe_by_hyp_type": {
+    "G": 233,
+    "broad": 233,
+    "ctrl:contra": 217,
+    "ctrl:tie": 216,
+    "ctrl:tie2": 16,
+    "minus": 684
+  },
+  "probe_items": 233,
+  "probe_mismatched": 3,
+  "probe_rows": 1599,
+  "reference": {
+    "area": {
+      "a": 0.553030303030303,
+      "b": 0.00958126330731015,
+      "named": 4.0556033450163165,
+      "omitted": -0.795637019758348
+    },
+    "internet": {
+      "a": 0.4921875,
+      "b": 0.004442925495557075,
+      "named": 4.707546686590448,
+      "omitted": -0.6731901694033452
+    },
+    "parking": {
+      "a": 0.4,
+      "b": 0.0040530582166543845,
+      "named": 4.591992835722289,
+      "omitted": -0.5067643296476239
+    },
+    "pricerange": {
+      "a": 0.5078125,
+      "b": 0.007737656595431098,
+      "named": 4.184013408647411,
+      "omitted": -0.7011277899448689
+    },
+    "stars": {
+      "a": 0.4726027397260274,
+      "b": 0.005450581395348837,
+      "named": 4.462532880839947,
+      "omitted": -0.6343357098420974
+    }
+  },
+  "texts": {
+    "items": 233,
+    "items_with_a_repeated_text": []
+  },
+  "turn0_table": {
+    "area": {
+      "named": 73,
+      "omitted": 59
+    },
+    "internet": {
+      "named": 63,
+      "omitted": 65
+    },
+    "parking": {
+      "dontcare": 2,
+      "named": 60,
+      "omitted": 88
+    },
+    "pricerange": {
+      "named": 65,
+      "omitted": 63
+    },
+    "stars": {
+      "named": 69,
+      "omitted": 77
+    }
+  },
+  "units": {
+    "fill1": {
+      "of": 233,
+      "valid": 233
+    },
+    "typo1": {
+      "of": 233,
+      "valid": 233
+    }
+  }
+}

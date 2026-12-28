@@ -24,8 +24,13 @@ def article(word: str) -> str:
     return "an" if word[:1].lower() in "aeiou" else "a"
 
 
-def base(goal: dict) -> str:
-    """The user wants to find {a|an} [PRICE ]restaurant[ serving {food} food][ in the {area} of town]."""
+def base(goal: dict, domain: str = "restaurant") -> str:
+    """The user wants to find {a|an} [PRICE ]restaurant[ serving {food} food][ in the {area} of town].
+    Another domain's frozen text comes from the registry (multiwoz.domains)."""
+    if domain != "restaurant":
+        from robust_likelihood.multiwoz.domains import base as domain_base
+
+        return domain_base(domain, goal)
     noun = "restaurant"
     if "pricerange" in goal:
         noun = f"{PRICE[goal['pricerange']]} {noun}"
