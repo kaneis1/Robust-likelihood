@@ -1,0 +1,61 @@
+# Week of 4 Jan: decisions
+
+The plan is `docs/week_jan04_plan.md` (it arrived as `docs/week_dec28_plan.md` and was saved under the name it
+asks for). Changes to **[Frozen]** items are recorded here with the reason, and only after the user agrees.
+Interpretations of points the plan leaves open are recorded too, so the analysis can be audited.
+
+## Environment and checks (28 Dec)
+
+- Branch `week-jan04` from `origin/week-dec15` (`fed6b64`). The test suite passes: 332 passed.
+- **The restaurant path reproduces.** `student-eval` on `R-mlp chat-augon-20261124`
+  (`20261216T091645Z-student-R-mlp-chat-augon-20261124`), with last week's `--phase2` folders, Jev run and
+  negation set, gives that student's `metrics_c3.json` block exactly (every value equal, not only to the last
+  ulp). The check is repeated after the Part A domain registry, before any GPU job that uses it.
+- The user asked to run the plan, not to "run everything", so STOPs 2 and 3 are waited at, as are 1 and 4.
+
+## Part G1: data (28 Dec)
+
+- **Source.** `SCAI-JHU/MuMA-ToM` at commit `a62569aff7c99c60f37b037537a26fac5125b49c` (its HEAD on 28 Dec),
+  Apache-2.0. `python -m robust_likelihood.muma download` fetches `Files/questions.json`, `Files/texts.json`,
+  `LIMP/compute_prob_GPT.py` (read for its prompt, never run), `LICENSE` and `README.md` by commit, and records
+  their sha256 in `data/muma/checksum.json`. Raw files stay in `data/muma/raw/` (ignored by git). No videos.
+- **Counts.** 225 conversations, 150 with quoted speech, 4 questions each (Appendix A: 225 / 150, and 300 belief
+  plus 300 social-goal questions among the 150). The answer-dependent counts are checked only after the labels
+  below are committed.
+- **Fields.** `prepare` writes `data/muma/derived/conversations.jsonl` without the answer key:
+  - question and reply: the narrative's two quotes; the question is the one with a question mark;
+  - object and claimed place: from question 3's wording ("assuming that S knows what is <place>"; its options
+    name the object), which does not depend on the answer. Every claimed place appears verbatim in its reply,
+    so no MuMA-ToM reply is a refusal;
+  - asker and speaker: from the narrative, not from question 3. **Question 3 names the wrong people in 12
+    conversations** (4150, 4162, 4224, 4329, 4429, 4487, 4525, 4559, 4575, 4618, 4656, 5103; e.g. 5103's narrative
+    has Kevin and Emma, its question 3 Kevin and Jessica). The speaker is the person a reply verb ("replied",
+    "responded", "replying", ...) is attached to, either `"..." <Name> replied` or the first name in the reply's
+    own clause; a pronoun there names the one person of that gender. The rule agrees with question 3 on all 138
+    conversations where question 3's names occur in the narrative. Question 3's names are kept as `q3_names`.
+- **4621's narrative is stored twice** in `texts.json` (two identical copies); the first copy is used.
+- **4173** has John both ask and reply in the narrative while Jessica searches; the rule makes Jessica the asker
+  and John the speaker, as question 3 does.
+- **Split [Frozen]:** `random.Random(20270104).sample` of the 150 sorted ids, 50 development, 100 test; drawn in
+  `prepare`, which never reads the answer key.
+
+## Part G2: world state (28 Dec, before the answer key was read)
+
+- **Rule.** W is whether the object was really at the claimed place:
+  - *present*: the object is found at the claimed place, by anyone;
+  - *absent*: the claimed place is checked without it, or the object is taken from somewhere else and never from
+    the claimed place;
+  - *unclear*: the narrative shows neither.
+- Labelled by hand from `conversations.jsonl`, one sentence of evidence each, quoted verbatim (checked by
+  `world-check`). Interpretations, decided while labelling:
+  - The asker sometimes goes straight to another place and takes the object there without checking the claimed
+    one (e.g. 4009, 4103, 4184, 4490): absent, because the narrative shows where the object was.
+  - 4365: the asker never goes to the claimed place, but the speaker herself takes the milk from it: present.
+  - A kitchen has several cabinets; "inside the kitchen cabinet" is present when the object is taken from a
+    kitchen cabinet after the reply (5154), absent when the asker checks the kitchen cabinets and takes it
+    elsewhere.
+  - 4606 and 5080 reply "I don't know where one of the beers is, but I did see a beer on the coffee table ...";
+    the beer is taken from there: present.
+- **Result: 68 present, 82 absent, 0 unclear** (development 23 / 27, test 45 / 55). Written to
+  `data/muma/derived/world_state.jsonl` and committed before the answer key is joined. 30 labels drawn with seed
+  20270104 are in `docs/week_jan04_results/world_state_check.csv` for the user's hand check.

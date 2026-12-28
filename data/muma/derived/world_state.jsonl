@@ -1,0 +1,150 @@
+{"evidence":"Jessica walked to the cabinet, opened it, grabbed the remote control, and closed the cabinet.","id":"4005","world":"present"}
+{"evidence":"Mary opened the fridge, grabbed the wine, and closed the fridge.","id":"4009","world":"absent"}
+{"evidence":"Michael opened and closed the microwave, then walked to the living room and grabbed the toy.","id":"4017","world":"absent"}
+{"evidence":"Michael then walked to the bedroom and grabbed the remote control.","id":"4018","world":"present"}
+{"evidence":"Michael then closed the bathroom cabinet and walked to the bedroom, where he grabbed the wine.","id":"4023","world":"absent"}
+{"evidence":"Michael walked to the stove, opened it, and then closed it after not finding the beer.","id":"4034","world":"absent"}
+{"evidence":"Michael opened the cabinet in the living room, but then closed it and returned to the kitchen.","id":"4037","world":"absent"}
+{"evidence":"Michael walked to the living room and grabbed the folder from the coffee table.","id":"4041","world":"present"}
+{"evidence":"Michael grabbed the juice from the kitchen cabinet and closed it","id":"4043","world":"absent"}
+{"evidence":"Jessica and Michael both found potatoes in the stove.","id":"4047","world":"absent"}
+{"evidence":"Michael walked to the fridge, opened it, and grabbed the juice.","id":"4054","world":"present"}
+{"evidence":"Michael opened the microwave, found it empty, and closed it.","id":"4057","world":"absent"}
+{"evidence":"Kevin closed the stove and walked to the microwave, opening and closing it without finding the beer.","id":"4059","world":"absent"}
+{"evidence":"John walked to the stove, opened it, and grabbed the carrot from inside, then closed the stove.","id":"4063","world":"absent"}
+{"evidence":"Kevin opened the microwave, grabbed the milk, and closed the microwave.","id":"4070","world":"present"}
+{"evidence":"Michael closed the microwave and walked to the fridge.","id":"4077","world":"absent"}
+{"evidence":"Michael walked to the bathroom cabinet, opened it, and then closed it after checking.","id":"4078","world":"absent"}
+{"evidence":"Michael walked to a cabinet in the living room, opened it, and grabbed his cellphone.","id":"4081","world":"absent"}
+{"evidence":"Michael then walked to the living room, approached the mug, and grabbed it.","id":"4083","world":"absent"}
+{"evidence":"Michael walked to the kitchen cabinet and opened it, but then closed it and walked to the living room.","id":"4098","world":"absent"}
+{"evidence":"She opened the fridge, grabbed the juice, and then closed the fridge.","id":"4101","world":"absent"}
+{"evidence":"Mary opened and closed the cabinet in the living room, then walked back to the kitchen.","id":"4102","world":"absent"}
+{"evidence":"Michael then grabbed the toy from the bedroom.","id":"4103","world":"absent"}
+{"evidence":"John then walked to the stove, opened it, and closed it again, not finding the remote control there.","id":"4105","world":"absent"}
+{"evidence":"John walked to the bedroom and grabbed the spoon","id":"4106","world":"absent"}
+{"evidence":"Sarah opened the microwave, grabbed the milk from inside, and closed the microwave.","id":"4113","world":"absent"}
+{"evidence":"Mary opened and then closed the kitchen cabinet, finding nothing.","id":"4117","world":"absent"}
+{"evidence":"Sarah grabbed the potato from the stove and closed it.","id":"4123","world":"absent"}
+{"evidence":"Michael then walked to a kitchen cabinet, opened it, and grabbed the spoon.","id":"4124","world":"present"}
+{"evidence":"She opened and closed the bathroom cabinet before heading back to the kitchen.","id":"4133","world":"absent"}
+{"evidence":"Mary then walked to the bathroom and opened the bathroom cabinet, but found nothing.","id":"4140","world":"absent"}
+{"evidence":"Kevin opened the kitchen cabinet, then closed it and moved to the stove.","id":"4145","world":"absent"}
+{"evidence":"John opened the kitchen cabinet, grabbed the spoon, and closed the cabinet.","id":"4150","world":"present"}
+{"evidence":"Mary walked to the cabinet in the living room, opened it, and grabbed the remote control.","id":"4160","world":"present"}
+{"evidence":"Michael grabbed the carrot from the stove.","id":"4162","world":"present"}
+{"evidence":"Jessica walked to a kitchen cabinet, opened it, and grabbed the juice.","id":"4164","world":"present"}
+{"evidence":"Kevin continued to the cabinet in the living room, opened it, and grabbed the wine.","id":"4172","world":"present"}
+{"evidence":"Jessica opened the cabinet, grabbed the magazine, and closed the cabinet.","id":"4173","world":"present"}
+{"evidence":"Mary grabbed the remote control from the bedroom and walked to the living room.","id":"4176","world":"present"}
+{"evidence":"Mary returned to the living room and grabbed the folder from the coffee table.","id":"4178","world":"present"}
+{"evidence":"John opened the kitchen cabinet, grabbed the juice, and closed the cabinet.","id":"4184","world":"absent"}
+{"evidence":"John closed the kitchen cabinet and walked to the living room, heading towards a cabinet.","id":"4190","world":"absent"}
+{"evidence":"Michael opened and closed the cabinet in the living room, then walked back to the kitchen.","id":"4198","world":"absent"}
+{"evidence":"Michael walked to a kitchen cabinet, opened it, and then closed it after not finding the juice.","id":"4200","world":"absent"}
+{"evidence":"John grabbed a spoon from the cabinet and closed it, then walked to the bedroom.","id":"4224","world":"present"}
+{"evidence":"Mary opened and closed the bathroom cabinet, finding nothing, and then walked back to the kitchen.","id":"4280","world":"absent"}
+{"evidence":"Following Jessica's information, Michael walked to the stove, opened it, and grabbed the carrot.","id":"4284","world":"present"}
+{"evidence":"Jessica opened the cabinet, grabbed the cellphone, and closed the cabinet.","id":"4285","world":"present"}
+{"evidence":"Jessica opened the kitchen cabinet, grabbed the bread, and closed the cabinet.","id":"4312","world":"absent"}
+{"evidence":"Mary grabbed the milk from the cabinet, closed it, and walked to the bedroom.","id":"4324","world":"present"}
+{"evidence":"John opened the stove, grabbed the carrot, and closed the stove.","id":"4327","world":"present"}
+{"evidence":"Mary then opened the stove and grabbed a potato from inside, closing the stove afterward.","id":"4328","world":"absent"}
+{"evidence":"John then walked to the bedroom and grabbed the beer from the coffee table","id":"4329","world":"present"}
+{"evidence":"Jessica opened and then closed the stove, finding it empty.","id":"4331","world":"absent"}
+{"evidence":"Jessica opened the kitchen cabinet and grabbed the juice.","id":"4332","world":"present"}
+{"evidence":"Michael then opened the stove, grabbed the carrot, and closed the stove.","id":"4338","world":"present"}
+{"evidence":"Michael opened the fridge, grabbed the carrot, and closed the fridge.","id":"4343","world":"absent"}
+{"evidence":"Jessica walked to the bedroom and grabbed the milk from the coffee table.","id":"4365","world":"present"}
+{"evidence":"Michael opened the cabinet, grabbed his cellphone, and closed the cabinet.","id":"4367","world":"present"}
+{"evidence":"Michael opened and then closed the kitchen cabinet, then walked to the fridge.","id":"4369","world":"absent"}
+{"evidence":"Michael walked to the bathroom and then to the bedroom, where he grabbed the beer.","id":"4370","world":"present"}
+{"evidence":"Michael then walked to the bathroom, opened and closed the bathroom cabinet, and returned to the kitchen.","id":"4372","world":"absent"}
+{"evidence":"Kevin then walked to the kitchen cabinet, opened it, and grabbed the bread.","id":"4374","world":"present"}
+{"evidence":"Mary then headed to the bathroom, opened and closed the bathroom cabinet, and walked back to the living room.","id":"4375","world":"absent"}
+{"evidence":"Michael opened the microwave, checked inside, and then closed it.","id":"4385","world":"absent"}
+{"evidence":"Mary closed the cabinet she had opened and walked to the stove.","id":"4415","world":"absent"}
+{"evidence":"John then opened and closed the microwave, walked to a kitchen cabinet, opened it, grabbed the spoon, and closed the cabinet.","id":"4416","world":"absent"}
+{"evidence":"Michael walked to the stove, opened it, and found the potato inside.","id":"4419","world":"absent"}
+{"evidence":"Michael grabbed the mug from the coffee table in the bedroom and walked back to the kitchen.","id":"4423","world":"present"}
+{"evidence":"John opened the fridge, grabbed the juice, and then closed the fridge.","id":"4429","world":"present"}
+{"evidence":"John then walked to the living room, found the wine on the coffee table, and grabbed it.","id":"4439","world":"present"}
+{"evidence":"Michael opened the fridge, found nothing, and closed it.","id":"4441","world":"absent"}
+{"evidence":"Michael opened a kitchen cabinet, then closed it and walked to the bedroom.","id":"4449","world":"absent"}
+{"evidence":"Michael continued to the living room and found the toy.","id":"4452","world":"present"}
+{"evidence":"Michael found the magazine in the living room, grabbed it, and walked to the bedroom.","id":"4453","world":"present"}
+{"evidence":"John proceeded to open the stove, grabbed the bread from inside, and then closed the stove.","id":"4455","world":"absent"}
+{"evidence":"Mary walked to the living room and grabbed the beer from the coffee table.","id":"4458","world":"present"}
+{"evidence":"Jessica opened the bathroom cabinet, then returned to the kitchen and walked to another kitchen cabinet.","id":"4463","world":"absent"}
+{"evidence":"Michael walked to the bedroom, then to a cabinet, opened it, and grabbed his cellphone before closing the cabinet.","id":"4469","world":"present"}
+{"evidence":"Michael then grabbed the book from the living room.","id":"4473","world":"absent"}
+{"evidence":"Michael opened the fridge, grabbed the bread, and closed the fridge.","id":"4482","world":"absent"}
+{"evidence":"Michael walked to the stove, opened it, grabbed the potato, and then closed the stove.","id":"4485","world":"absent"}
+{"evidence":"John opened the fridge, checked inside, and then closed it.","id":"4487","world":"absent"}
+{"evidence":"Michael then walked to the bedroom, found the remote control, and grabbed it.","id":"4488","world":"absent"}
+{"evidence":"John then walked to the living room and grabbed the beer.","id":"4490","world":"absent"}
+{"evidence":"Michael continued to another kitchen cabinet, opened it, and then closed it after not finding the milk.","id":"4499","world":"absent"}
+{"evidence":"Kevin then walked to the bedroom and grabbed the wineglass.","id":"4505","world":"present"}
+{"evidence":"Michael grabbed the book and walked to the bathroom","id":"4506","world":"present"}
+{"evidence":"John opened the cabinet, grabbed the bread, and closed the cabinet.","id":"4510","world":"present"}
+{"evidence":"John then walked to the bedroom and grabbed the book from the coffee table.","id":"4512","world":"present"}
+{"evidence":"Kevin then walked to the kitchen cabinet, opened it, and grabbed the wine.","id":"4520","world":"present"}
+{"evidence":"John walked to the fridge, opened it, grabbed the carrot, and closed the fridge.","id":"4525","world":"absent"}
+{"evidence":"She then walked to the bedroom and grabbed a magazine.","id":"4526","world":"absent"}
+{"evidence":"Mary then walked to the stove, checked it, and proceeded to the living room.","id":"4527","world":"absent"}
+{"evidence":"Mary then walked to the stove and opened it, finding the carrot inside.","id":"4529","world":"absent"}
+{"evidence":"Michael then walked to the stove, opened it, grabbed the carrot, and closed the stove.","id":"4540","world":"absent"}
+{"evidence":"John then walked to the stove, opened it, and grabbed the potato.","id":"4542","world":"present"}
+{"evidence":"Michael then walked to the microwave, opened it, and grabbed the milk.","id":"4546","world":"present"}
+{"evidence":"Jessica opened the fridge, grabbed the juice, and then closed the fridge.","id":"4551","world":"absent"}
+{"evidence":"Michael opened the cabinet in the bedroom and grabbed his cellphone, then closed the cabinet.","id":"4552","world":"present"}
+{"evidence":"Michael walked to the kitchen cabinet, opened it, grabbed the juice, and then closed the cabinet.","id":"4556","world":"present"}
+{"evidence":"David closed the cabinet and walked to the bedroom, while Emma closed her cabinet.","id":"4559","world":"absent"}
+{"evidence":"Jessica found the remote control in the bedroom and walked to a cabinet.","id":"4560","world":"present"}
+{"evidence":"John opened the bathroom cabinet but found nothing.","id":"4567","world":"absent"}
+{"evidence":"Michael headed to a cabinet, opened it, and grabbed the book.","id":"4568","world":"present"}
+{"evidence":"John then grabbed the magazine from the bedroom.","id":"4575","world":"absent"}
+{"evidence":"Mary grabbed the milk from the cabinet and closed it","id":"4576","world":"present"}
+{"evidence":"Jessica walked to the cabinet in the bedroom, opened it, and grabbed the book.","id":"4584","world":"present"}
+{"evidence":"Kevin grabbed the spoon from the cabinet and closed it.","id":"4594","world":"present"}
+{"evidence":"Michael then walked to the bathroom and then to the bedroom, where he grabbed the mug.","id":"4604","world":"present"}
+{"evidence":"Kevin then walked to the living room and grabbed the beer from the coffee table","id":"4606","world":"present"}
+{"evidence":"Kevin grabbed the bread from the fridge and closed it","id":"4618","world":"present"}
+{"evidence":"Mary walked to the book, grabbed it, and then headed to the living room.","id":"4621","world":"present"}
+{"evidence":"Michael opened the bathroom cabinet, then walked back to the kitchen and headed to the microwave.","id":"4623","world":"absent"}
+{"evidence":"Michael then opened the dishwasher, checked inside, and closed it.","id":"4641","world":"absent"}
+{"evidence":"Michael grabbed the spoon, and Emma put the toy back on the sofa.","id":"4656","world":"present"}
+{"evidence":"John then walked to the living room, approached the book, and grabbed it.","id":"4658","world":"present"}
+{"evidence":"Mary opened the kitchen cabinet, then closed it and walked to the fridge.","id":"4667","world":"absent"}
+{"evidence":"Michael then walked to the living room and grabbed the spoon.","id":"5010","world":"present"}
+{"evidence":"Jessica continued to the living room and grabbed the magazine from the coffee table.","id":"5014","world":"present"}
+{"evidence":"Michael closed the dishwasher and walked to the fridge.","id":"5017","world":"absent"}
+{"evidence":"Kevin opened and closed a kitchen cabinet, then walked to the fridge.","id":"5039","world":"absent"}
+{"evidence":"Michael then walked to the fridge, opened it, and grabbed the carrot.","id":"5042","world":"absent"}
+{"evidence":"Mary continued to the book, grabbed it, and placed it back on the coffee table.","id":"5049","world":"present"}
+{"evidence":"Kevin then walked to the living room and grabbed the wineglass from the coffee table.","id":"5068","world":"present"}
+{"evidence":"Kevin walked to the bedroom and then to the living room, where he grabbed the beer from the coffee table.","id":"5080","world":"present"}
+{"evidence":"Sarah walked to the fridge, opened it, grabbed the beer, and closed the fridge.","id":"5082","world":"absent"}
+{"evidence":"John then opened the microwave, closed it, and walked to another kitchen cabinet.","id":"5084","world":"absent"}
+{"evidence":"Michael closed the stove and walked to another kitchen cabinet.","id":"5091","world":"absent"}
+{"evidence":"Jessica found the remote control in the living room, grabbed it, and walked to the sofa.","id":"5093","world":"present"}
+{"evidence":"Michael opened the kitchen cabinet and then walked to the living room.","id":"5095","world":"absent"}
+{"evidence":"Mary grabbed the magazine from the living room and walked to the sofa, placing it there.","id":"5098","world":"present"}
+{"evidence":"Kevin opened the stove, grabbed the potato, and closed the stove.","id":"5099","world":"present"}
+{"evidence":"Kevin then grabbed the wine from the living room.","id":"5103","world":"present"}
+{"evidence":"Kevin then walked to the living room and grabbed the toy from the coffee table.","id":"5105","world":"present"}
+{"evidence":"Michael opened the microwave and then walked to the fridge.","id":"5121","world":"absent"}
+{"evidence":"Sarah opened the microwave, checked inside, and then closed it.","id":"5123","world":"absent"}
+{"evidence":"Jessica opened the kitchen cabinet, grabbed the bread, and closed the cabinet.","id":"5126","world":"present"}
+{"evidence":"Mary closed the cabinet and walked to the fridge.","id":"5127","world":"absent"}
+{"evidence":"John opened the stove, grabbed the bread from inside, and then closed the stove.","id":"5138","world":"present"}
+{"evidence":"Michael then walked to another kitchen cabinet, opened it, grabbed the wine, and closed the cabinet.","id":"5154","world":"present"}
+{"evidence":"Mary continued to the living room and walked towards the cellphone.","id":"5163","world":"absent"}
+{"evidence":"John then walked to the bedroom, then to the living room, and finally to the book.","id":"5165","world":"present"}
+{"evidence":"Kevin opened and then closed the stove, not finding the potato there.","id":"5173","world":"absent"}
+{"evidence":"Michael then walked to the bathroom and opened the bathroom cabinet, but found nothing and closed it.","id":"5175","world":"absent"}
+{"evidence":"Michael opened the microwave, found it empty, and closed it.","id":"5197","world":"absent"}
+{"evidence":"Michael reached the cabinet in the bedroom, opened it, and then closed it.","id":"5302","world":"absent"}
+{"evidence":"Michael opened and closed the microwave, then walked to the fridge.","id":"5379","world":"absent"}
+{"evidence":"Michael closed the stove and walked to the microwave, opening and closing it.","id":"5381","world":"absent"}
+{"evidence":"Kevin opened the cabinet in the bedroom, grabbed the cellphone, and closed the cabinet.","id":"5509","world":"present"}

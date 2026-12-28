@@ -1,0 +1,13 @@
+{
+  "commit": "a62569aff7c99c60f37b037537a26fac5125b49c",
+  "files": {
+    "Files/questions.json": "c38b858f7a7c9416da1ada21b393b601bb87132881020965d06e8037360cacb0",
+    "Files/texts.json": "f986f65aab8d6abb9de91a93031f44307c7b82c57bddb07ef9ec420372587d1f",
+    "LICENSE": "8e13569a12ab74d34eb5bcae614ae28dae1bdc1e2d1a0591d5cf746d58f2182e",
+    "LIMP/compute_prob_GPT.py": "8df01bacec42529b8c4632ad29bb44a46777b540b36bf9599813ebd04f43d202",
+    "README.md": "8fce34fb1549ac160632d92908c5c25f1b3824430aa1b745b77c879587ac0dec"
+  },
+  "repo": "SCAI-JHU/MuMA-ToM",
+  "source_url": "https://raw.githubusercontent.com/SCAI-JHU/MuMA-ToM/a62569aff7c99c60f37b037537a26fac5125b49c/",
+  "written_at": "2026-12-28T08:27:38Z"
+}

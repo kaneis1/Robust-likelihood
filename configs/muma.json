@@ -1,0 +1,12 @@
+{
+  "repo": "SCAI-JHU/MuMA-ToM",
+  "commit": "a62569aff7c99c60f37b037537a26fac5125b49c",
+  "files": [
+    "Files/questions.json",
+    "Files/texts.json",
+    "LIMP/compute_prob_GPT.py",
+    "LICENSE",
+    "README.md"
+  ],
+  "note": "Week of 4 Jan Part G (docs/week_jan04_plan.md). Text only, no videos. LIMP/compute_prob_GPT.py is read for its prompt and never run."
+}

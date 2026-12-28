@@ -12,3 +12,4 @@ data/massive/**/*.jsonl.gz
 data/multiwoz/raw/
 external/
 data/clips/raw/
+data/muma/raw/
