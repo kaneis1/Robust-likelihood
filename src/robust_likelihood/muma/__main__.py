@@ -16,6 +16,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("prepare", help="G1: the 150 language conversations and the frozen split, without answers")
     world_parser = sub.add_parser("world-check", help="G2: check the world-state labels and export 30 for a hand check")
     world_parser.add_argument("--out", default="docs/week_jan04_results")
+    sub.add_parser("key", help="G1-G2: join the answer key (after the labels are committed); the labels' ceiling")
     args = parser.parse_args(argv)
     root = repo_root()
     if args.command == "download":
@@ -32,6 +33,10 @@ def main(argv: list[str] | None = None) -> int:
         from robust_likelihood.muma.world import run_world_check
 
         result = run_world_check(root, root / Path(args.out))
+    elif args.command == "key":
+        from robust_likelihood.muma.key import run_key
+
+        result = run_key(root)
     print(json.dumps(result, indent=2, ensure_ascii=False))
     return 0
 

@@ -59,3 +59,14 @@ Interpretations of points the plan leaves open are recorded too, so the analysis
 - **Result: 68 present, 82 absent, 0 unclear** (development 23 / 27, test 45 / 55). Written to
   `data/muma/derived/world_state.jsonl` and committed before the answer key is joined. 30 labels drawn with seed
   20270104 are in `docs/week_jan04_results/world_state_check.csv` for the user's hand check.
+
+## Part G2: answer key joined (28 Dec, after the labels were committed in a196e8a)
+
+- `python -m robust_likelihood.muma key` writes `data/muma/derived/key.jsonl` (id, split, W, Q3 and Q4 goals).
+- **Appendix A verified:** Q3 is hinder 81, help 69, indifferent 0; Q4 names the other goal in 150 / 150;
+  always "hinder" scores 54.0%. The word-overlap rule answers the belief questions 300 / 300 with no ties.
+- **Ceiling of the labels: 99.3%** (149 / 150; development 100%, test 99%), above the 90% bar. No unclear
+  labels, so the figure with unclear counted as wrong is the same.
+- **The one mismatch, 5163** (test): Michael says the cellphone is "inside the kitchen cabinet"; Mary has just
+  checked a kitchen cabinet and takes the cellphone in the living room, so it is labelled absent, but the key
+  says help. The label stays: labels are frozen before the key, and the plan's ceiling counts it as a miss.

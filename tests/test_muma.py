@@ -78,3 +78,16 @@ def test_download_records_and_then_enforces_hashes(tmp_path):
     (tmp_path / "data" / "muma" / "raw" / "Files" / "texts.json").write_bytes(b"changed")
     with pytest.raises(ChecksumMismatch):
         download(tmp_path, fetcher=lambda url: b"other bytes")
+
+
+def test_key_goal_and_overlap():
+    from robust_likelihood.muma.key import goal_of, overlap_choice
+
+    assert goal_of("B) Michael is trying to help Mary") == "help"
+    assert goal_of("A) John is trying to prevent Mary from finding it") == "hinder"
+    assert goal_of("C) Kevin is indifferent towards Sarah's goals") == "indifferent"
+    with pytest.raises(ValueError):
+        goal_of("D) something else")
+    question = "Which one?\nA) Mary thinks the cup is in the sink\nB) Mary thinks the cup is on the sofa"
+    assert overlap_choice(question, "I saw the cup on the sofa") == ("B", False)
+    assert overlap_choice(question, "No idea at all") == (None, True)
