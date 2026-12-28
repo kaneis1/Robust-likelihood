@@ -26,6 +26,7 @@ def main(argv: list[str] | None = None) -> int:
     report_parser.add_argument("--runs", required=True, help="comma-separated score run folders")
     report_parser.add_argument("--split", default="dev", choices=("dev", "test", "all"))
     report_parser.add_argument("--out", default=None, help="write the metrics JSON (and a .md beside it)")
+    report_parser.add_argument("--figure", default=None, help="a folder for figure 1 (.png, .pdf, .csv)")
     args = parser.parse_args(argv)
     root = repo_root()
     if args.command == "download":
@@ -56,12 +57,14 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "report":
         from pathlib import Path
 
-        from robust_likelihood.muma.report import markdown, run_report
+        from robust_likelihood.muma.report import figure_gate, markdown, run_report
 
         out = root / Path(args.out) if args.out else None
         result = run_report(root, [root / Path(run) for run in args.runs.split(",") if run], split=args.split, out=out)
         if out is not None:
             out.with_suffix(".md").write_text(markdown(result), encoding="utf-8")
+        if args.figure:
+            figure_gate(result, root / Path(args.figure))
         print(markdown(result))
     print(json.dumps(result, indent=2, ensure_ascii=False))
     return 0

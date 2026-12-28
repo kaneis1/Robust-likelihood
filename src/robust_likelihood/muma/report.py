@@ -186,3 +186,79 @@ def markdown(result: dict) -> str:
 
 def load_result(path: Path) -> dict:
     return read_json(path)
+
+
+# ---------------------------------------------------------------- figure 1
+
+
+KIND_COLOURS = {"generative": "#2a78d6", "judged": "#eb6834", "student": "#1baf7a"}  # the palette's first 3 slots
+KIND_MARKS = {"generative": "o", "judged": "s", "student": "^"}
+
+
+def kind_of(scorer: str) -> str:
+    if scorer.startswith("student:"):
+        return "student"
+    return "judged" if ":judged" in scorer else "generative"
+
+
+def scorer_label(scorer: str) -> str:
+    if scorer.startswith("student:"):
+        return "student R-mlp chat+aug (ALL)"
+    model, _, form = scorer.partition(":")
+    names = {"few": "few-shot", "zero": "zero-shot", "chat": "chat", "judged": "judged, no hint",
+             "judged-hint": "judged, with hint"}
+    return f"{model} {names.get(form, form)}"
+
+
+def figure_gate(result: dict, out: Path) -> list[Path]:
+    """Binary accuracy and both-worlds-correct per scorer, 95% intervals; the floor and the gate's bars."""
+    from robust_likelihood.multiwoz.report import DASHED, INK, _pyplot, write_csv
+    from robust_likelihood.multiwoz.sim_report import _save
+
+    plt = _pyplot()
+    names = [name for name in result["scorers"] if name != FLOOR]
+    order = ["qwen3_base:few", "qwen3_base:zero", "qwen3_06_base:few", "qwen3_06_base:zero", "qwen3_inst:chat",
+             "osim_mid:chat", "qwen3_inst:judged", "qwen3_inst:judged-hint"]
+    names.sort(key=lambda name: (("generative", "judged", "student").index(kind_of(name)),
+                                 order.index(name) if name in order else len(order), name))
+    positions = list(range(len(names)))[::-1]
+    floor = result["scorers"][FLOOR]["binary"]
+    bars = result.get("gate", {}).get("bars") or {"binary": 0.70, "both_worlds": 0.50}
+    figure, axes = plt.subplots(1, 2, figsize=(10, 0.36 * len(names) + 1.7), sharey=True)
+    rows = []
+    for ax, metric, title in ((axes[0], "binary", "Binary accuracy (help vs hinder at the labelled W)"),
+                              (axes[1], "both_worlds", "Both worlds correct (same reply)")):
+        for y, name in zip(positions, names):
+            row = result["scorers"][name]
+            value, interval = row[metric], row.get(f"{metric}_ci") or [row[metric]] * 2
+            kind = kind_of(name)
+            ax.errorbar([100 * value], [y], xerr=[[100 * (value - interval[0])], [100 * (interval[1] - value)]],
+                        color=KIND_COLOURS[kind], marker=KIND_MARKS[kind], markersize=7, linewidth=0, elinewidth=1.6,
+                        capsize=0, markeredgecolor=INK["surface"], markeredgewidth=1.2,
+                        label=kind if metric == "binary" and kind not in [kind_of(n) for n in names[:names.index(name)]] else None)
+            rows.append({"scorer": name, "kind": kind, "metric": metric, "value": value,
+                         "low": interval[0], "high": interval[1], "conversations": row["conversations"]})
+        if metric == "binary":
+            ax.axvline(100 * floor, color=INK["secondary"], linewidth=1, linestyle=DASHED)
+            ax.text(100 * floor, positions[0] + 0.6, f" always hinder {100 * floor:.0f}%", fontsize=7.5,
+                    color=INK["secondary"], va="bottom", ha="left")
+        ax.axvline(100 * bars[metric], color=INK["muted"], linewidth=1, linestyle=(0, (1, 2)))
+        ax.text(100 * bars[metric], -0.9, f" gate {100 * bars[metric]:.0f}%", fontsize=7.5, color=INK["muted"],
+                va="top", ha="left")
+        ax.set_xlim(0, 100)
+        ax.set_ylim(-1.4, len(names) - 0.2)
+        ax.set_xlabel("% of test conversations (95% bootstrap interval)", fontsize=8)
+        ax.set_title(title, fontsize=9)
+        ax.grid(axis="y", visible=False)
+    axes[0].set_yticks(positions)
+    axes[0].set_yticklabels([scorer_label(name) for name in names], fontsize=8)
+    handles, labels = axes[0].get_legend_handles_labels()
+    figure.legend(handles, labels, loc="lower center", ncol=3, fontsize=8, frameon=False, bbox_to_anchor=(0.5, -0.02))
+    figure.suptitle(f"MuMA-ToM question 3, {result['split']} split ({result['conversations']} conversations): "
+                    "can the likelihood read helping against misleading?", fontsize=10, color=INK["primary"])
+    figure.tight_layout(rect=(0, 0.05, 1, 0.95))
+    out.mkdir(parents=True, exist_ok=True)
+    write_csv(out / "fig1_tom_gate.csv", rows)
+    paths = _save(figure, out / "fig1_tom_gate")
+    plt.close(figure)
+    return paths
