@@ -321,6 +321,7 @@ def main(argv: list[str] | None = None) -> int:
     domain_report_parser = sub.add_parser("domain-report", help="week of 4 Jan A5: the table for STOP 2 (CPU)")
     domain_report_parser.add_argument("--runs", nargs="+", required=True, help="domain-score run folders, one per model")
     domain_report_parser.add_argument("--out", default=jan_out)
+    domain_report_parser.add_argument("--no-figures", action="store_true")
     wk_report_parser = sub.add_parser("wk-report", help="week of 24 Nov: summary.md and figures")
     wk_report_parser.add_argument("--out", default="docs/week_nov24_results")
     wk_report_parser.add_argument("--no-figures", action="store_true")
@@ -753,7 +754,8 @@ def _dispatch(args) -> int:
     if args.command == "domain-report":
         from robust_likelihood.multiwoz.domain_report import run_domain_report
 
-        print(json.dumps(run_domain_report(root, runs=[root / path for path in args.runs], out=root / args.out), indent=2))
+        print(json.dumps(run_domain_report(root, runs=[root / path for path in args.runs], out=root / args.out,
+                                           figure=not args.no_figures), indent=2))
         return 0
     if args.command == "wk-report":
         from robust_likelihood.multiwoz.wk_report import run_wk_report

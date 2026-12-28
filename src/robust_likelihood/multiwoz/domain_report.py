@@ -272,7 +272,7 @@ def predictions(table: dict) -> list[dict]:
 
 
 def run_domain_report(root: Path, *, runs: list[Path], out: Path, derived: Path | None = None,
-                      domains: list[str] | None = None) -> dict:
+                      domains: list[str] | None = None, figure: bool = True) -> dict:
     from robust_likelihood.multiwoz import DERIVED_DIR
 
     derived = derived or root / DERIVED_DIR
@@ -319,7 +319,9 @@ def run_domain_report(root: Path, *, runs: list[Path], out: Path, derived: Path 
     out.mkdir(parents=True, exist_ok=True)
     write_json(out / "metrics_a5.json", found)
     (out / "part_a_table.md").write_text(markdown(found), encoding="utf-8", newline="\n")
-    return {"out": str(out), "predictions": [(row["id"], row["holds"]) for row in found["predictions"]]}
+    figures = figure_costs(found, out) if figure else []
+    return {"out": str(out), "predictions": [(row["id"], row["holds"]) for row in found["predictions"]],
+            "figures": [str(path) for path in figures]}
 
 
 # ---------------------------------------------------------------- markdown
@@ -402,3 +404,75 @@ def markdown(found: dict) -> str:
         lines.append(f"- **{row['id']}** ({'holds' if row['holds'] else 'does not hold' if row['holds'] is False else 'n/a'}): "
                      f"{row['statement']}.")
     return "\n".join(lines) + "\n"
+
+
+# ---------------------------------------------------------------- figure 2
+
+
+FIGURE_SERIES = {"qwen3_base": ("8B (qwen3_base)", "#2a78d6", "o"),
+                 "qwen3_06_base": ("0.6B, untrained (qwen3_06_base)", "#eb6834", "s"),
+                 "ALL6": ("ALL6 student", "#1baf7a", "^")}  # the reference palette's first three slots
+
+
+def figure_costs(found: dict, out: Path, extra: dict | None = None) -> list[Path]:
+    """Figure 2: median cost of removing a named slot, per slot and domain, with 95% intervals.
+    extra adds series in the same shape ({series: {domain: {slot: stat}}}), e.g. ALL6 after Part C."""
+    from robust_likelihood.multiwoz.report import DASHED, INK, _pyplot, write_csv
+    from robust_likelihood.multiwoz.sim_report import _save
+
+    plt = _pyplot()
+    names = list(found["domains"])
+    series = {key: {name: {slot: found["domains"][name]["all"]["models"][key]["stats"].get(f"cost:{slot}")
+                           for slot in get(name).slots}
+                    for name in names if key in found["domains"][name]["all"]["models"]}
+              for key in SCORE_MODELS}
+    series.update(extra or {})
+    heights = [len(get(name).slots) for name in names]
+    figure, axes = plt.subplots(len(names), 1, figsize=(7.2, 0.42 * sum(heights) + 1.9), sharex=True,
+                                gridspec_kw={"height_ratios": heights})
+    rows = []
+    offsets = {key: 0.22 * (index - (len(series) - 1) / 2) for index, key in enumerate(series)}
+    labelled = set()
+    for ax, name in zip(axes, names):
+        slots = list(get(name).slots)
+        positions = {slot: len(slots) - 1 - index for index, slot in enumerate(slots)}
+        for key, by_domain in series.items():
+            label, colour, mark = FIGURE_SERIES.get(key, (key, INK["secondary"], "D"))
+            for slot in slots:
+                stat = (by_domain.get(name) or {}).get(slot)
+                if not stat or stat.get("value") is None:
+                    continue
+                value, low_high = stat["value"], stat.get("ci95") or [stat["value"]] * 2
+                y = positions[slot] - offsets[key]
+                ax.errorbar([value], [y], xerr=[[value - low_high[0]], [low_high[1] - value]], color=colour,
+                            marker=mark, markersize=6.5, linewidth=0, elinewidth=1.6, capsize=0,
+                            markeredgecolor=INK["surface"], markeredgewidth=1.2,
+                            label=None if key in labelled else label)
+                labelled.add(key)
+                rows.append({"domain": name, "slot": slot, "series": key, "median_nats": value, "low": low_high[0],
+                             "high": low_high[1], "pairs": stat.get("n")})
+        ax.axvline(0, color=INK["secondary"], linewidth=1, linestyle=DASHED)
+        ax.set_yticks([positions[slot] for slot in slots])
+        ax.set_yticklabels([f"{slot} ({(series['qwen3_base'].get(name, {}).get(slot) or {}).get('n', 0)})"
+                            for slot in slots], fontsize=8)
+        ax.set_ylim(-0.6, len(slots) - 0.4)
+        ax.set_ylabel(name, fontsize=9, rotation=0, ha="right", va="center", labelpad=8)
+        ax.grid(axis="y", visible=False)
+    axes[-1].set_xlabel("Median S(minus:X) − S(G) over items whose turn names X, nats (95% item-bootstrap interval)",
+                        fontsize=8)
+    handles, labels = [], []
+    for ax in axes:
+        for handle, label in zip(*ax.get_legend_handles_labels()):
+            handles.append(handle)
+            labels.append(label)
+    if handles:
+        figure.legend(handles, labels, loc="lower center", ncol=len(handles), fontsize=8, frameon=False,
+                      bbox_to_anchor=(0.5, -0.005))
+    figure.suptitle("Cost of removing a named slot: above 0 means the goal with the slot explains the turn better\n"
+                    "(slot labels: items whose turn names the slot)", fontsize=10, color=INK["primary"])
+    figure.tight_layout(rect=(0, 0.04, 1, 0.95))
+    out.mkdir(parents=True, exist_ok=True)
+    write_csv(out / "fig2_slot_cost.csv", rows)
+    paths = _save(figure, out / "fig2_slot_cost")
+    plt.close(figure)
+    return paths
