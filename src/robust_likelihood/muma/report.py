@@ -1,7 +1,8 @@
 """Week of 4 Jan, Part G5-G6 (docs/week_jan04_plan.md): metrics per scorer, the gate and P-G1..P-G3.
 
 Uniform prior over the goals; on the conversations of the split whose W is not unclear:
-1. binary accuracy: help against hinder at the labelled W (a tie counts as wrong);
+1. binary accuracy: help against hinder at the labelled W (a tie counts as wrong; ties are counted, as the
+   judged scores come from bf16 logits);
 2. three-way accuracy: with indifferent;
 3. both worlds correct: help beats hinder under W = present and hinder beats help under W = absent, for the
    same reply (needs no label, so a model that always prefers one goal scores 0);
@@ -80,6 +81,7 @@ def summarize(scorer: str, scores: dict, key: dict[str, dict], ids: list[str], b
             result[f"{metric}_ci"] = bootstrap(values, boot["replicates"], boot["seed"], f"{scorer}:{metric}")
     result["prefers_help"] = {w: sum(per[found]["prefers_help"][w] for found in per) / len(per) if per else None
                               for w in WORLDS}
+    result["binary_ties"] = sum(per[found]["choice"] is None for found in per)
     flips = {}
     for kind in VARIANTS[1:]:
         pairs = [(per[found]["choice"], choice(scores[found][kind], key[found]["world"]))
