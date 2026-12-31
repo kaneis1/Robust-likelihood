@@ -54,3 +54,25 @@ remaining batches per main method, 49 per control at that method's pilot rate, o
 load per checkpoint and a 20% margin. Count the repeated batch only as a diagnostic.
 The per-method gate permits independent work when another method fails. A full report needs
 both checkpoints and all four controls. All 19 Part V tests passed in 6.58 seconds at this step.
+
+## V4 · Paired analysis and archived replay
+
+Each estimate uses its own complete keys. A rewrite ratio requires the same two hypotheses on
+both turns. A posterior requires every class and a B2 contrast requires X and all Y on all
+four turns. The B row and the tie controls do not enter these contrasts. A turn with an
+all-zero vector is counted as a normalization failure, retained as a tie under the specified
+floor, then removed in a separate sensitivity check. The positive analysis requires complete
+positive vectors. Raw probabilities are never floored for mass checks.
+
+All methods share 2,000 item-cluster draws at seed 20270104. The median of an even resample
+averages both middle observations. Corpus replicate b is paired with item replicate b. Report
+rates as fractions and paired rate changes in percentage points. Binary bounds retain the
+known side of each incomplete contrast. The primary Base endpoint uses the lower percentile
+bound. Other margins use point estimates and flag intervals spanning a margin.
+
+CPU validation used the saved restaurant portion of 20261228T095551Z-domscore-qwen3_base.
+The pinned revision, ordered keys and batch sizes matched all 12,204 rows. All 15 checks
+against metrics_a5.json matched exactly (maximum absolute difference 0). No historical rows
+enter the new paired estimates. The constant scorer gave zero drift, zero negation,
+affirmation and contradiction wins, and the uniform top-1 of 0.185603. All 24 focused tests
+passed in 8.19 seconds, including whole-unit missingness and the positive B2 fixture.
