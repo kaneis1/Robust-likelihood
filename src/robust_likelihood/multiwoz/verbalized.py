@@ -211,3 +211,229 @@ def run_prepare(root, run, *, check=False):
     return {"STOP 1": "pass", "counts": manifest["counts"], "history": manifest["history"],
             "sha256": fingerprint(manifest), CASE: {"turns": case["variants"],
             "goals": {h["key"]: h["text"] for h in case["hypotheses"]}}}
+
+
+# ---------------------------------------------------------------- Diagnostic inputs and outcomes
+
+CARDS = ((6, 2, 1, 1), (2, 4, 3, 1))
+SCRIPT = ('The user draws one of ten cards uniformly and sends its text unchanged as the first message. '
+          '{} cards say "A table for one.", {} say "A table for two.", {} say "A table for three." '
+          'and {} say "A table for four.".')
+
+
+def fixtures():
+    goals = ("thai", "italian")
+    turns = [f"I {verb} {food.title()} food." for food in goals for verb in ("want", "don't want")]
+    diagnostic = [query("fixture", "food", "food", str(i), h,
+                        f"The user wants to find a restaurant serving {h} food.", u)
+                  for i, u in enumerate(turns) for h in goals]
+    cards = [query("fixture", "cards", "cards", str(i), f"H{j+1}", SCRIPT.format(*counts),
+                   f"A table for {n}.") for i, n in enumerate(("one", "two", "three", "four"))
+             for j, counts in enumerate(CARDS)]
+    return [diagnostic, cards]
+
+
+def fixture_results(rows):
+    """Each row keeps its original scale. Do not normalize across the four messages."""
+    values = {(r["variant"], r["hyp_key"]): r for r in rows}
+    card = rows[0]["group_id"] == "cards"
+    hyps = ("H1", "H2") if card else ("thai", "italian")
+    pairs, err, post_err = [], [], []
+    for i in range(4):
+        left, right = [values[str(i), h]["score"] for h in hyps]
+        d = left - right if None not in (left, right) else None
+        q = None if d is None else math.exp(min(0, d)) / (1 + math.exp(-abs(d)))
+        pair = {"scores": [left, right], "D": d, "posterior": q}
+        if card:
+            a, b = CARDS[0][i], CARDS[1][i]
+            pair.update(true_ratio=a / b, true_q=a / (a + b))
+            if d is not None:
+                err.append(abs(d - math.log(a / b)))
+                post_err.append(abs(q - a / (a + b)))
+        pairs.append(pair)
+    out = {"pairs": pairs}
+    if card:
+        mass = {}
+        for hyp in hyps:
+            part = [r for r in rows if r["hyp_key"] == hyp]
+            mass[hyp] = (math.fsum(r["p"] if "p" in r else math.exp(r["score"]) for r in part)
+                         if all(r["score"] is not None for r in part) else None)
+        out.update(raw_mass=mass, complete=len(err), log_ratio_mae=sum(err) / 4 if len(err) == 4 else None,
+                   posterior_mae=sum(post_err) / 4 if len(err) == 4 else None)
+    return out
+
+
+def check_oracle():
+    rows = fixtures()[1]
+    for r in rows:
+        r["p"] = CARDS[int(r["hyp_key"][1]) - 1][int(r["variant"])] / 10
+        r["score"] = math.log(r["p"])
+    result = fixture_results(rows)
+    if (result["log_ratio_mae"] > 1e-12 or result["posterior_mae"] > 1e-12
+            or result["raw_mass"] != {"H1": 1, "H2": 1}):
+        raise ValueError("Ten-card oracle failed")
+    return result
+
+
+def parse_answer(line, stop, floor=1e-12):
+    from robust_likelihood import verbal
+
+    clean = line.strip()
+    match = verbal._NUMBER.fullmatch(clean)
+    permissive = verbal.parse_probability(clean)
+    error = None
+    if stop == "limit":
+        error = "truncated"
+    elif not clean:
+        error = "empty"
+    elif not match:
+        error = "out_of_range" if clean.startswith("-") and verbal._NUMBER.fullmatch(clean[1:]) else "ambiguous"
+    elif permissive is None or not math.isfinite(permissive) or not 0 <= permissive <= 1:
+        error = "out_of_range"
+    elif permissive == 0 and re.search("[1-9]", re.split("[eE/%]", clean)[0]):
+        error = "underflow"
+    p = None if error else permissive
+    return {"answer": line, "stop": stop, "permissive": permissive, "p": p, "error": error,
+            "valid": error is None, "floored": p is not None and p < floor,
+            "score": None if p is None else math.log(max(p, floor))}
+
+
+def decode_answer(tok, tokens, end, pad, floor):
+    # Decode only the continuation, through the first end ID. A newline may be part of a token.
+    at = tokens.index(end) if end in tokens else len(tokens)
+    content = tokens[:at]
+    while content and content[-1] == pad:
+        content.pop()
+    text = tok.decode(content, skip_special_tokens=False)
+    first, newline, tail = text.partition("\n")
+    stop = "newline" if newline else "end" if at < len(tokens) else "limit"
+    record = parse_answer(first, stop, floor)
+    record.update(generated=text, tail=tail)
+    return record
+
+
+def generate(model, tok, sequences, end, pad, cfg):
+    import torch
+    from transformers import StoppingCriteria, StoppingCriteriaList
+
+    from robust_likelihood.verbal import greedy_config
+
+    class Newline(StoppingCriteria):
+        def __call__(self, input_ids, scores, **kwargs):
+            done = ["\n" in tok.decode([t], skip_special_tokens=False) for t in input_ids[:, -1].tolist()]
+            return torch.tensor(done, dtype=torch.bool, device=input_ids.device)
+
+    device = next(model.parameters()).device
+    width = max(map(len, sequences))
+    ids = torch.tensor([[pad] * (width - len(seq)) + seq for seq in sequences], device=device)
+    mask = torch.tensor([[0] * (width - len(seq)) + [1] * len(seq) for seq in sequences], device=device)
+    config = sim.use_config(model, greedy_config(end, pad, cfg["max_new_tokens"]))
+    with torch.inference_mode():
+        output = model.generate(input_ids=ids, attention_mask=mask, generation_config=config,
+                                stopping_criteria=StoppingCriteriaList([Newline()]))
+    if not torch.equal(output[:, :width], ids):
+        raise ValueError("Generation broke row alignment")
+    return [decode_answer(tok, row, end, pad, cfg["floor"]) for row in output[:, width:].tolist()]
+
+
+def trace_tokens(tok, ids, logs, total):
+    trace, cumulative = [], 0.0
+    for token, log in zip(ids, logs, strict=True):
+        cumulative -= log
+        trace.append({"id": token, "text": tok.decode([token], skip_special_tokens=False),
+                      "logp": log, "cumulative_S": cumulative})
+    if abs(cumulative - total) > 1e-4:
+        raise ValueError("Token trace does not reconstruct S")
+    return trace
+
+
+class Scorer:
+    def __init__(self, model, tokenizer, manifest, model_key, prompts, demos):
+        self.model, self.tok = model.eval(), tokenizer
+        self.cfg, self.name = manifest["config"], model_key
+        self.spec = manifest["models"][model_key]
+        self.prompts, self.demos = prompts, demos
+        self.pad = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else tokenizer.eos_token_id
+        self.formats = {}
+
+    def formatter(self, method):
+        if method not in self.formats:
+            fmt = "F" if method.endswith("_plain") else self.cfg["models"][self.name]["format"]
+            spec = dict(self.spec, end_text="") if method == "T_period" else self.spec
+            wrapper = sim.SimFormat(self.tok, spec, fmt, self.prompts, self.demos)
+            if not wrapper.template_check():
+                raise ValueError(f"Bad template ending for {self.name} {fmt}")
+            self.formats[method] = wrapper
+        return self.formats[method]
+
+    def render(self, group, method):
+        fmt = self.formatter(method)
+        if method.startswith("T"):
+            return [fmt.prefix_text(r["H"]) for r in group]
+        return [numeric_prompt(self.cfg, self.prompts, self.demos, fmt.fmt, self.spec, self.tok,
+                               r["H"], r["U"], method) for r in group]
+
+    def score(self, group, method, prompts):
+        import torch
+
+        from robust_likelihood.lmcore import surprisals
+
+        fmt = self.formatter(method)
+        if method.startswith("T"):
+            ending = fmt.end_text if fmt.fmt == "F" else self.spec["end_token"]
+            sequences = []
+            for r in group:
+                h, u = r["H"], r["U"]
+                tokens, start = fmt.scored(h, u)
+                reply = tokens[start:]
+                if (not fmt.boundary_holds(h, u) or not reply or start < 1
+                        or (fmt.end is not None and (reply[-1] != fmt.end or reply.count(fmt.end) != 1))
+                        or self.tok.decode(reply, skip_special_tokens=False) != (" " if fmt.fmt == "F" else "") + u + ending):
+                    raise ValueError(f"Bad boundary or ending at {key(r)}")
+                sequences.append((tokens, start))
+            trace = group[0]["group_type"] == "fixture" or group[0]["group_id"] == CASE
+            logs = [] if trace else None
+            with torch.inference_mode():
+                totals = surprisals(self.model, sequences, len(group), self.pad, token_logs=logs)
+            results = []
+            for n, ((tokens, start), total) in enumerate(zip(sequences, totals, strict=True)):
+                valid = math.isfinite(total)
+                reply = tokens[start:]
+                record = {"S": total if valid else None, "tokens": len(reply), "length": len(tokens),
+                          "ending": ending, "valid": valid, "error": None if valid else "nonfinite",
+                          "floored": False, "score": -total if valid else None, "boundary": True}
+                if trace and valid:
+                    record["trace"] = trace_tokens(self.tok, reply, logs[n], total)
+                if group[n]["hyp_key"] == "broad|impl" and group[n]["variant"] == "orig":
+                    record["reply_ids"] = reply
+                results.append(record)
+            return results
+        end = fmt.end if fmt.end is not None else self.tok.eos_token_id
+        sequences = [fmt.encode(p) for p in prompts]
+        return generate(self.model, self.tok, sequences, end, self.pad, self.cfg)
+
+
+def repeat_check(a, b):
+    if [key(r) for r in a] != [key(r) for r in b]:
+        raise ValueError("Repeat changed row alignment")
+    drift = [abs(x["score"] - y["score"]) for x, y in zip(a, b) if None not in (x["score"], y["score"])]
+    return {"rows": len(a), "finite_pairs": len(drift), "max_abs_drift": max(drift, default=None),
+            "changed": sum((x["score"], x.get("generated"), x.get("stop")) !=
+                           (y["score"], y.get("generated"), y.get("stop")) for x, y in zip(a, b))}
+
+
+def smoke(scorer):
+    output = {}
+    for group in fixtures():
+        name = group[0]["group_id"]
+        for method in scorer.cfg["methods"] + (["T_period"] if scorer.name == BASE and name == "food" else []):
+            prompts = scorer.render(group, method)
+            def once():
+                results = scorer.score(group, method, prompts)
+                return [r | {"prompt": p, "prompt_sha256": digest(p)} | result
+                        for r, p, result in zip(group, prompts, results, strict=True)]
+
+            first, second = once(), once()
+            output[f"{method}_{name}"] = {"rows": first, "repeat": repeat_check(first, second),
+                                         "results": fixture_results(first)}
+    return output

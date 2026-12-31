@@ -36,3 +36,89 @@ def test_frozen_questions_and_practice(restaurant):
     prompt = v.numeric_prompt(cfg, prompts, data["fewshot"], "F", {}, None, h, u, "V")
     assert prompt.count("\nCustomer:") == 8
     assert prompt.endswith(data["fewshot"][-1]["U"] + "\n\n" + body)
+
+
+@pytest.mark.parametrize("line,value,error", [
+    ("0", 0, None), (" 100% ", 1, None), ("1 / 4", .25, None), ("2e-6", 2e-6, None),
+    ("1e-999", None, "underflow"), ("", None, "empty"), ("3/0", None, "out_of_range"),
+    ("1.2", None, "out_of_range"), ("-0.1", None, "out_of_range"), ("0.1 or .5", None, "ambiguous"),
+    ("Answer: 0.5", None, "ambiguous"), ("1e-14", 1e-14, None)])
+def test_parser(line, value, error):
+    row = v.parse_answer(line, "end")
+    assert (row["p"], row["error"]) == (value, error)
+    assert row["floored"] == (value is not None and value < 1e-12)
+    if line.startswith("Answer"):
+        assert row["permissive"] == .5
+    assert v.parse_answer(line, "limit")["error"] == "truncated"
+
+
+class Tokens:
+    pad_token_id = 0
+    eos_token_id = 1
+
+    def __call__(self, text, **kwargs):
+        return {"input_ids": list(map(ord, text))}
+
+    def decode(self, ids, **kwargs):
+        return "".join({2: ".\n", 3: "<|im_end|>"}.get(i, chr(i)) for i in ids)
+
+    def apply_chat_template(self, messages, **kwargs):
+        assert kwargs["enable_thinking"] is False
+        return "".join(m["content"] + "<|im_end|>" for m in messages) + "assistant\n"
+
+    def convert_tokens_to_ids(self, token):
+        return 3
+
+
+def test_ten_cards_and_diagnostic():
+    result = v.check_oracle()
+    assert [x["posterior"] for x in result["pairs"]] == pytest.approx([.75, 1/3, .25, .5])
+    assert [x["true_ratio"] for x in result["pairs"]] == [3, .5, 1/3, 1]
+    assert len(v.fixtures()[0]) == 8
+    assert v.decode_answer(Tokens(), [49, 2, 52, 0], 1, 0, 1e-12)["tail"] == "4"
+
+
+def test_generation_left_pad_slice_and_stops():
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("transformers")
+
+    class Fake(torch.nn.Module):
+        def generate(self, input_ids, attention_mask, generation_config, stopping_criteria):
+            assert input_ids.tolist() == [[0, 4], [5, 6]]
+            assert attention_mask.tolist() == [[0, 1], [1, 1]]
+            assert not generation_config.do_sample and generation_config.repetition_penalty == 1
+            extra = torch.tensor([[49, 2, 0], [48, 1, 0]])
+            assert stopping_criteria(extra[:, :2], None).tolist() == [True, False]
+            return torch.cat((input_ids, extra), dim=1)
+
+    model = Fake()
+    model.weight = torch.nn.Parameter(torch.ones(1))
+    rows = v.generate(model, Tokens(), [[4], [5, 6]], 1, 0, {"floor": 1e-12, "max_new_tokens": 48})
+    assert [(r["p"], r["stop"]) for r in rows] == [(1, "newline"), (0, "end")]
+
+
+def test_shifted_token_trace_and_endings(restaurant):
+    torch = pytest.importorskip("torch")
+    from types import SimpleNamespace
+
+    class Fake(torch.nn.Module):
+        def forward(self, input_ids, attention_mask):
+            assert not self.training and not torch.is_grad_enabled()
+            assert torch.equal(attention_mask, (input_ids != 0).long())
+            # Each position assigns high probability to the next token, including the ending.
+            targets = input_ids.roll(-1, dims=1)
+            logits = torch.zeros((*input_ids.shape, 256))
+            return SimpleNamespace(logits=logits.scatter_(2, targets[:, :, None], 5.))
+
+    model = Fake()
+    model.weight = torch.nn.Parameter(torch.ones(1))
+    manifest, data, _ = restaurant
+    group = v.fixtures()[0][:4][::-1]
+    for name, method, ending in [(v.BASE, "T", "\n"), (v.INST, "T", "<|im_end|>"), (v.BASE, "T_period", "")]:
+        scorer = v.Scorer(model, Tokens(), manifest, name, v.sim.load_sim_config(repo_root())["prompts"], data["fewshot"])
+        rows = scorer.score(group, method, scorer.render(group, method))
+        for row, obs in zip(rows, group):
+            text = "".join(t["text"] for t in row["trace"])
+            assert text == (" " if name == v.BASE else "") + obs["U"] + ending
+            assert row["S"] == pytest.approx(row["tokens"] * v.math.log(1 + 255 * v.math.exp(-5)))
+            assert row["trace"][-1]["cumulative_S"] == pytest.approx(row["S"])

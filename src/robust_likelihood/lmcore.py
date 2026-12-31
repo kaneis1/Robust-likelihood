@@ -64,13 +64,16 @@ def boundary_holds(tokenizer, messages: list[dict], reply: str, end: int) -> boo
     return whole == sequence
 
 
-def surprisals(model, sequences: list[tuple[list[int], int]], batch_size: int, pad_id: int) -> list[float]:
+def surprisals(model, sequences: list[tuple[list[int], int]], batch_size: int, pad_id: int, *,
+               token_logs: list | None = None) -> list[float]:
     """-sum log p of the tokens from each sequence's first scored index to its end."""
     import torch
 
     device = next(model.parameters()).device
     order = sorted(range(len(sequences)), key=lambda index: len(sequences[index][0]))
     found: list[float | None] = [None] * len(sequences)
+    if token_logs is not None:
+        token_logs[:] = [None] * len(sequences)
     for start in range(0, len(order), batch_size):
         chunk = order[start:start + batch_size]
         width = max(len(sequences[index][0]) for index in chunk)
@@ -86,7 +89,10 @@ def surprisals(model, sequences: list[tuple[list[int], int]], batch_size: int, p
             tokens, first = sequences[index]
             positions = torch.log_softmax(logits[row, first - 1:len(tokens) - 1].float(), dim=-1)
             targets = torch.tensor(tokens[first:], dtype=torch.long, device=positions.device)
-            found[index] = -positions.gather(1, targets[:, None]).sum().item()
+            selected = positions.gather(1, targets[:, None])
+            found[index] = -selected.sum().item()
+            if token_logs is not None:
+                token_logs[index] = selected.flatten().tolist()
     return found
 
 

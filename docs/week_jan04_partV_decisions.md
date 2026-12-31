@@ -23,3 +23,16 @@ pilot. Render chat with the pinned tokenizer and check the rendered hashes befor
 Archived December B2 and January A5 both give 174/544 negations and 272/272 affirmations.
 A5 gives top-1 0.446809, mean log q(G) −1.401598 and contradiction log BF 5.788337.
 These numbers are historical checks only. No API calls, training or new data draws.
+
+## V2 · Scoring and diagnostics
+
+F and S go through SimFormat and the existing right-padded likelihood batches. The optional
+token log output reads the same float32 gather used for S. A separate Base diagnostic omits
+only the newline. V and E share the practice records, single-target wrapper, 48-token cap and
+greedy configuration. Decode to the first end ID or newline, keeping the rest separately.
+Only a whole numeric first line can enter the analysis. Zero is valid and receives the
+declared log floor. The permissive parser is diagnostic only.
+
+The ten-card oracle returned unit masses and the four intended posteriors. The 23 focused
+scorer and regression tests passed in 24.56 seconds on CPU, including a fake model and both
+padding directions. No simulated output enters the experiment.
