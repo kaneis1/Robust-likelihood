@@ -122,3 +122,44 @@ def test_shifted_token_trace_and_endings(restaurant):
             assert text == (" " if name == v.BASE else "") + obs["U"] + ending
             assert row["S"] == pytest.approx(row["tokens"] * v.math.log(1 + 255 * v.math.exp(-5)))
             assert row["trace"][-1]["cumulative_S"] == pytest.approx(row["S"])
+
+
+def test_atomic_resume_and_damaged_cache(tmp_path, restaurant, monkeypatch):
+    manifest, data, groups = restaurant
+    from types import SimpleNamespace
+
+    scorer = v.Scorer(SimpleNamespace(eval=lambda: None), Tokens(), manifest, v.BASE,
+                      v.sim.load_sim_config(repo_root())["prompts"], data["fewshot"])
+    calls = []
+
+    def fake(group, method, prompts):
+        calls.append(group[0]["group_id"])
+        return [v.parse_answer("0.5", "end") for r in group]
+
+    monkeypatch.setattr(scorer, "score", fake)
+    pilot = tmp_path / "pilot"
+    full = tmp_path / "full"
+    v.run_cell(pilot, scorer, "V", groups[:1], "a", resume=False)
+    calls.clear()
+    v.run_cell(full, scorer, "V", groups[:2], "a", resume=True, reuse=pilot / "batches/V")
+    assert calls == [g[0]["group_id"] for g in groups[:2]]  # fixed repeat and new batch
+    cell = v.inspect_cell(full, v.BASE, "V", groups[:2], manifest, "a")
+    assert cell["timing"]["item"]["pilot_reused"] == 1
+    assert cell["constant_groups"] == 2 and not cell["all_zero_groups"]
+    with pytest.raises(ValueError, match="Stale"):
+        v.run_cell(full, scorer, "V", groups[:2], "b", resume=True)
+    scorer.prompts = dict(scorer.prompts, F_header="different")
+    with pytest.raises(ValueError, match="Stale"):
+        v.run_cell(full, scorer, "V", groups[:2], "a", resume=True)
+    rows = v.read_jsonl(full / "V.jsonl")
+    v.write_jsonl(full / "V.jsonl", rows[::-1])
+    with pytest.raises(ValueError, match="checksum"):
+        v.inspect_cell(full, v.BASE, "V", groups[:2], manifest, "a")
+
+
+def test_budget_preserves_groups_and_control_counts(restaurant):
+    manifest = restaurant[0]
+    timing = {k: {"seconds_per_group": 1} for k in ("item", "neg")}
+    cells = {m: {"timing": timing} for m in ("T", "V", "E")}
+    result = v.budget(manifest, v.INST, cells, 10)
+    assert result["gpu_hours"] == pytest.approx(1.2 * (10 + 3 * 507) / 3600)

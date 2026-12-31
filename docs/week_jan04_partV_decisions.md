@@ -36,3 +36,21 @@ declared log floor. The permissive parser is diagnostic only.
 The ten-card oracle returned unit masses and the four intended posteriors. The 23 focused
 scorer and regression tests passed in 24.56 seconds on CPU, including a fake model and both
 padding directions. No simulated output enters the experiment.
+
+## V3 · Run layout and STOP 2
+
+Both local pilot preflights stopped before model loading. The GPU reported 8,518,369,280 bytes
+total and 7,385,120,768 bytes free. The installed torch build also lacks sm_120 support and
+the two pinned snapshots are absent from the Hugging Face cache. No local sbatch is available.
+The configured NUS route timed out twice during the SSH handshake before authentication.
+No cluster job was submitted. **STOP 2 remains blocked** for both checkpoints. There are zero
+completed model rows. Strict validity, peak allocated memory, throughput, recommended wall time
+and GPU-hours are unmeasured. Do not use the A5 timing as a Part V measurement.
+
+A successful pilot can supply 49 complete groups per method. The full run checks identical
+inputs, code, tokenizer, library versions, device model and rendered prompts before reuse.
+It measures throughput per batch family and repeats a fixed batch. The projection uses 458
+remaining batches per main method, 49 per control at that method's pilot rate, one measured
+load per checkpoint and a 20% margin. Count the repeated batch only as a diagnostic.
+The per-method gate permits independent work when another method fails. A full report needs
+both checkpoints and all four controls. All 19 Part V tests passed in 6.58 seconds at this step.

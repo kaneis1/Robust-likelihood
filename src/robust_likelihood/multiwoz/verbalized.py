@@ -437,3 +437,287 @@ def smoke(scorer):
             output[f"{method}_{name}"] = {"rows": first, "repeat": repeat_check(first, second),
                                          "results": fixture_results(first)}
     return output
+
+
+# ---------------------------------------------------------------- Atomic batches and stage checks
+
+def atomic(path, value):
+    temp = path.with_name(path.name + ".tmp")
+    if path.suffix == ".jsonl":
+        write_jsonl(temp, value)
+    else:
+        write_json(temp, value)
+    temp.replace(path)
+
+
+def selected(groups, manifest, subset):
+    return [g for g in groups if not subset or g[0]["item_id"] in manifest["pilot"]]
+
+
+def group_record(scorer, method, group, cache, *, resume, signature, reuse=None):
+    prompts = scorer.render(group, method)
+    fmt = scorer.formatter(method)
+    batch = fingerprint([key(r) for r in group])
+    identities = [{k: r[k] for k in IDENTITY} | {"slot": r["slot"], "method": method, "format": fmt.fmt,
+                  "model": scorer.name, "revision": scorer.spec["revision"], "batch": batch,
+                  "prompt_sha256": digest(p)} for r, p in zip(group, prompts, strict=True)]
+    stamp = fingerprint([signature, identities])
+    path = cache / f"{batch}.json"
+    source = path if path.exists() else reuse / path.name if reuse else None
+    if source is not None and source.is_file():
+        if not resume:
+            raise ValueError("Existing group, use --resume for an identical run")
+        saved = read_json(source)
+        if (saved["stamp"] != stamp or saved["sha256"] != fingerprint(saved["rows"])
+                or len(saved["rows"]) != len(group)
+                or any(any(row[k] != v for k, v in ref.items()) for row, ref in zip(saved["rows"], identities))):
+            raise ValueError(f"Stale or damaged batch {batch}")
+        if source != path:
+            saved["pilot_reuse"] = True
+            atomic(path, saved)
+        return saved
+    started = time.perf_counter()
+    try:
+        values = scorer.score(group, method, prompts)
+    except RuntimeError as exc:
+        if "out of memory" not in str(exc).lower():
+            raise
+        import torch
+
+        torch.cuda.empty_cache()
+        values = [{"valid": False, "score": None, "error": "out_of_memory", "floored": False} for r in group]
+    rows = [r | value for r, value in zip(identities, values, strict=True)]
+    saved = {"stamp": stamp, "rows": rows, "sha256": fingerprint(rows), "seconds": time.perf_counter() - started,
+             "pilot_reuse": False}
+    atomic(path, saved)
+    return saved
+
+
+def cell_paths(folder, method):
+    return folder / f"{method}.jsonl", folder / f"{method}.json"
+
+
+def run_cell(folder, scorer, method, groups, signature, *, resume, reuse=None):
+    path, meta_path = cell_paths(folder, method)
+    cache = folder / "batches" / method
+    if not resume and (path.exists() or meta_path.exists() or cache.exists()):
+        raise ValueError(f"{method} already started, use --resume")
+    rows, times, repeat = [], {}, None
+    for group in groups:
+        record = group_record(scorer, method, group, cache, resume=resume, signature=signature, reuse=reuse)
+        part = record["rows"]
+        if repeat is None and not any(r["error"] == "out_of_memory" for r in part):
+            fresh = scorer.score(group, method, scorer.render(group, method))
+            repeat = repeat_check(part, [r | a for r, a in zip(group, fresh, strict=True)])
+        times.setdefault(group[0]["group_type"], []).append(record)
+        rows.extend(part)
+    timing = {}
+    for family, records in times.items():
+        seconds = math.fsum(r["seconds"] for r in records)
+        timing[family] = {"groups": len(records), "rows": sum(len(r["rows"]) for r in records),
+                          "seconds": seconds, "seconds_per_group": seconds / len(records),
+                          "pilot_reused": sum(r["pilot_reuse"] for r in records)}
+    meta = {"signature": signature, "timing": timing, "repeat": repeat, "sha256": fingerprint(rows),
+            "prompts_sha256": fingerprint([r["prompt_sha256"] for r in rows])}
+    if meta_path.exists() and read_json(meta_path)["sha256"] != meta["sha256"]:
+        raise ValueError(f"Changed completed cell {method}")
+    atomic(path, rows)
+    atomic(meta_path, meta)
+    return meta
+
+
+def inspect_cell(folder, model, method, groups, manifest, signature):
+    path, meta_path = cell_paths(folder, method)
+    meta, rows = read_json(meta_path), read_jsonl(path)
+    if (meta["signature"] != signature or fingerprint(rows) != meta["sha256"]
+            or fingerprint([r["prompt_sha256"] for r in rows]) != meta["prompts_sha256"]):
+        raise ValueError(f"{model} {method} failed checksum or configuration check")
+    offset, zeros, constant = 0, 0, 0
+    for group in groups:
+        part = rows[offset:offset+len(group)]
+        offset += len(group)
+        batch = fingerprint([key(r) for r in group])
+        for r, ref in zip(part, group, strict=True):
+            if (any(r[k] != ref[k] for k in IDENTITY) or r["model"] != model or r["method"] != method
+                    or r["batch"] != batch or r["revision"] != manifest["models"][model]["revision"]):
+                raise ValueError(f"Wrong key, text, batch or model at {key(ref)}")
+            if r["valid"] != (r["score"] is not None and math.isfinite(r["score"])):
+                raise ValueError(f"Invalid score at {key(ref)}")
+            if method.startswith("T") and r["valid"]:
+                ending = "\n" if r["format"] == "F" else manifest["models"][model]["end_token"]
+                if not r["boundary"] or r["ending"] != ending or r["tokens"] <= 0 or r["score"] != -r["S"]:
+                    raise ValueError(f"Invalid token score at {key(ref)}")
+            elif not method.startswith("T") and r["error"] != "out_of_memory":
+                parsed = parse_answer(r["answer"], r["stop"], manifest["config"]["floor"])
+                if any(r[k] != v for k, v in parsed.items()):
+                    raise ValueError(f"Parser disagreement at {key(ref)}")
+        zeros += all(r.get("p") == 0 for r in part)
+        constant += all(r["valid"] for r in part) and len({r["score"] for r in part}) == 1
+    if len(rows) != offset:
+        raise ValueError(f"Extra scores for {model} {method}")
+    valid = sum(r["valid"] for r in rows)
+    return meta | {"attempted": offset, "valid": valid, "fraction": valid / offset, "all_zero_groups": zeros,
+                   "constant_groups": constant, "distinct": len({r["score"] for r in rows if r["valid"]}),
+                   "errors": dict(Counter(r["error"] for r in rows if not r["valid"])),
+                   "zero": sum(r.get("p") == 0 for r in rows), "one": sum(r.get("p") == 1 for r in rows),
+                   "positive_floored": sum(r["floored"] and r.get("p", 0) > 0 for r in rows)}
+
+
+def budget(manifest, model, cells, load):
+    remaining = {}
+    for method in manifest["config"]["methods"] + manifest["config"]["models"][model]["controls"]:
+        pilot = cells[method[0]]
+        for kind, count in manifest["batches"].items():
+            n = manifest["pilot_batches"][kind]
+            groups = count - n if len(method) == 1 else n
+            remaining[f"{method}_{kind}"] = groups * pilot["timing"][kind]["seconds_per_group"]
+    seconds = 1.2 * (load + sum(remaining.values()))
+    return {"estimated_seconds_by_cell_and_family": remaining, "load_seconds": load,
+            "margin": 0.20, "gpu_hours": seconds / 3600, "wall_minutes": math.ceil(seconds / 60)}
+
+
+def checked_model(folder, manifest, groups, model, stage):
+    info = read_json(folder / "runtime.json")
+    if info["frozen"] != fingerprint(manifest) or info["model"] != model:
+        raise ValueError("Wrong frozen inputs or model")
+    methods = manifest["config"]["methods"]
+    controls = manifest["config"]["models"][model]["controls"] if stage == "full" else []
+    pilot = selected(groups, manifest, True)
+    cells = {}
+    for m in methods + controls:
+        subset = stage == "pilot" or m in controls
+        cells[m] = inspect_cell(folder, model, m, pilot if subset else groups, manifest, info["signature"])
+    result = {"runtime": info, "cells": cells}
+    if stage == "pilot":
+        tests = read_json(folder / "smoke.json")
+        if fingerprint(tests) != info["smoke_sha256"]:
+            raise ValueError("Changed diagnostic rows")
+        checks = {}
+        for method in methods:
+            matching = [tests[f"{method}_{fixture}"] for fixture in ("food", "cards")]
+            if method == "T" and model == BASE:
+                matching.append(tests["T_period_food"])
+            passed = all(t["repeat"]["changed"] == 0 and len(t["rows"]) == 8 for t in matching)
+            if method == "T":
+                passed &= all(r["valid"] and r["boundary"] for t in matching for r in t["rows"])
+            threshold = 1 if method == "T" else manifest["config"]["min_parse_rate"]
+            checks[method] = (passed and cells[method]["fraction"] >= threshold and cells[method]["repeat"] is not None
+                              and cells[method]["repeat"]["changed"] == 0 and info["free_bytes"] > 0)
+        result.update(passed=checks, projection=budget(manifest, model, cells, info["load_seconds"]),
+                      diagnostics={k: t["repeat"] for k, t in tests.items()})
+    else:
+        result["passed"] = {m: not cells[m]["errors"] if m.startswith("T") else True for m in cells}
+    return result
+
+
+def check_stage(root, run, stage):
+    manifest, _, groups = prepare(root, run, check=True)
+    folder = run_path(root, run)
+    result = {"stage": stage, "frozen": fingerprint(manifest), "models": {}, "errors": {}}
+    for model in manifest["config"]["models"]:
+        try:
+            result["models"][model] = checked_model(folder / model / stage, manifest, groups, model, stage)
+        except (FileNotFoundError, KeyError, ValueError) as exc:
+            result["errors"][model] = ("Missing " + Path(exc.filename).name if isinstance(exc, FileNotFoundError)
+                                       else str(exc))
+    if stage == "full" and not result["errors"]:
+        for method in ("T", "V"):
+            def prompt_hashes(name, m):
+                return [r["prompt_sha256"] for r in read_jsonl(folder / name / stage / f"{m}.jsonl")
+                        if r["item_id"] in manifest["pilot"]]
+            if prompt_hashes(BASE, method) != prompt_hashes(INST, method + "_plain"):
+                result["errors"][method] = "Plain control prompts differ from Base"
+    result["passed"] = not result["errors"] and all(all(m["passed"].values()) for m in result["models"].values())
+    atomic(folder / f"check_{stage}.json", result)
+    return result
+
+
+def pilot_permissions(folder, manifest, groups, model):
+    saved = read_json(folder / "check_pilot.json")
+    current = checked_model(folder / model / "pilot", manifest, groups, model, "pilot")
+    if saved["frozen"] != fingerprint(manifest) or saved["models"].get(model) != current:
+        raise ValueError("Run v-check --stage pilot on these inputs before full scoring")
+    return current["passed"]
+
+
+def load_scorer(manifest, name, prompts, demos):
+    import os
+    import platform
+
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    import torch
+    import transformers
+    from huggingface_hub import snapshot_download
+
+    from robust_likelihood import lmcore, verbal
+
+    cfg, spec = manifest["config"], manifest["models"][name]
+    if not torch.cuda.is_available():
+        raise ValueError("Part V needs a CUDA GPU and the cached pinned checkpoint")
+    free, capacity = torch.cuda.mem_get_info()
+    if capacity < 16_000_000_000 or not torch.cuda.is_bf16_supported():
+        raise ValueError(f"Cannot fit bf16 8B on this GPU ({capacity} bytes total, {free} free)")
+    t0 = time.perf_counter()
+    torch.manual_seed(cfg["seed"])
+    torch.cuda.reset_peak_memory_stats()
+    try:
+        snapshot_download(spec["id"], revision=spec["revision"], local_files_only=True)
+        tok = transformers.AutoTokenizer.from_pretrained(spec["id"], revision=spec["revision"], local_files_only=True)
+        model = lmcore.load_model(spec["id"], spec["revision"], cfg["dtype"], "cuda")
+    except OSError as exc:
+        raise ValueError(f"Missing cached checkpoint or tokenizer {spec['id']} at {spec['revision']}") from exc
+    if next(model.parameters()).dtype != torch.bfloat16:
+        raise ValueError("Expected bfloat16 weights")
+    scorer = Scorer(model, tok, manifest, name, prompts, demos)
+    torch.cuda.synchronize()
+    identity = {"frozen": fingerprint(manifest), "model": name, "revision": spec["revision"], "dtype": cfg["dtype"],
+                "device": torch.cuda.get_device_name(), "python": platform.python_version(),
+                "torch": str(torch.__version__), "transformers": transformers.__version__,
+                "tokenizer": fingerprint([tok.get_vocab(), tok.chat_template, tok.eos_token_id, scorer.pad]),
+                "scoring_code": fingerprint([digest(Path(mod).read_text(encoding="utf-8")) for mod in
+                                            (__file__, sim.__file__, lmcore.__file__, verbal.__file__, verbalcheck.__file__)])}
+    return scorer, identity | {"load_seconds": time.perf_counter() - t0, "signature": fingerprint(identity),
+                               "capacity_bytes": capacity, "free_before_load": free}
+
+
+def run_score(root, run, model, stage, *, resume=False):
+    import torch
+
+    manifest, data, groups = prepare(root, run, check=True)
+    folder = run_path(root, run)
+    dest = folder / model / stage
+    cfg = manifest["config"]
+    methods = list(cfg["methods"])
+    allowed = dict.fromkeys(methods, True)
+    if stage == "full":
+        allowed = pilot_permissions(folder, manifest, groups, model)
+        methods.extend(cfg["models"][model]["controls"])
+        if not any(allowed.values()):
+            raise ValueError("STOP 2 failed for this checkpoint")
+    if dest.exists() and not resume:
+        raise ValueError("Existing stage, use --resume to verify cached groups")
+    check_oracle()
+    t0 = time.perf_counter()
+    scorer, info = load_scorer(manifest, model, sim.load_sim_config(root)["prompts"], data["fewshot"])
+    if stage == "pilot":
+        tests = smoke(scorer)
+        info["smoke_sha256"] = fingerprint(tests)
+        if (dest / "smoke.json").exists() and read_json(dest / "smoke.json") != tests:
+            raise ValueError("Smoke results changed on resume")
+        atomic(dest / "smoke.json", tests)
+        print(json.dumps({k: t["results"] for k, t in tests.items()}, indent=2), flush=True)
+    elif read_json(folder / model / "pilot/runtime.json")["signature"] != info["signature"]:
+        raise ValueError("Pilot device, tokenizer, versions or scoring code changed")
+    for method in methods:
+        if not allowed[method[0]]:
+            print(f"STOP 2 blocks {model} {method}", flush=True)
+            continue
+        subset = stage == "pilot" or method not in cfg["methods"]
+        reuse = folder / model / "pilot/batches" / method if resume and not subset else None
+        report = run_cell(dest, scorer, method, selected(groups, manifest, subset), info["signature"],
+                          resume=resume, reuse=reuse)
+        print(method, report["timing"], flush=True)
+    info.update(peak_bytes=torch.cuda.max_memory_allocated(), free_bytes=torch.cuda.mem_get_info()[0],
+                elapsed_seconds=time.perf_counter() - t0)
+    atomic(dest / "runtime.json", info)
+    return info
