@@ -357,7 +357,7 @@ def main(argv: list[str] | None = None) -> int:
     noise_analyze_parser = sub.add_parser("sim-noise-analyze", help="simulator study: noise floor against real shifts")
     noise_analyze_parser.add_argument("--runs", nargs="*", default=[], help="sim-noise and sim-score run folders")
     noise_analyze_parser.add_argument("--out", default=str(Path("docs") / "simulator_results"))
-    for name in ("v-prepare", "v-check", "v-score"):
+    for name in ("v-prepare", "v-check", "v-score", "v-report"):
         part_v = sub.add_parser(name, help="Part V restaurant comparison")
         part_v.add_argument("--run", required=True)
         if name in ("v-check", "v-score"):
@@ -365,6 +365,8 @@ def main(argv: list[str] | None = None) -> int:
         if name == "v-score":
             part_v.add_argument("--model", choices=("qwen3_base", "qwen3_inst"), required=True)
             part_v.add_argument("--resume", action="store_true")
+        if name == "v-report":
+            part_v.add_argument("--prepared-only", action="store_true", help="CPU validation before inference")
     args = parser.parse_args(argv)
     try:
         return _dispatch(args)
@@ -383,10 +385,14 @@ def main(argv: list[str] | None = None) -> int:
 
 def _dispatch(args) -> int:
     root = repo_root()
-    if args.command in ("v-prepare", "v-check", "v-score"):
+    if args.command in ("v-prepare", "v-check", "v-score", "v-report"):
         from robust_likelihood.multiwoz import verbalized
 
-        if args.command == "v-score":
+        if args.command == "v-report":
+            from robust_likelihood.multiwoz.verbalized_report import run_report
+
+            result = run_report(root, args.run, prepared=args.prepared_only)
+        elif args.command == "v-score":
             result = verbalized.run_score(root, args.run, args.model, args.stage, resume=args.resume)
         elif args.command == "v-check" and args.stage:
             result = verbalized.check_stage(root, args.run, args.stage)

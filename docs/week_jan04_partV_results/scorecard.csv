@@ -1,0 +1,9 @@
+model,method,subset,metric,n,total,items,unit,value,low95,high95,bound_low,bound_high,left,right
+baseline,constant,all,Typo drift,1044,1044,235,nats,0.0,0.0,0.0,,,,
+baseline,constant,all,Paraphrase drift,1015,1015,229,nats,0.0,0.0,0.0,,,,
+baseline,constant,all,Negation,544,544,232,fraction,0.0,0.0,0.0,0.0,0.0,,
+baseline,constant,all,Affirmation,272,272,232,fraction,0.0,0.0,0.0,0.0,0.0,,
+baseline,constant,all,Mean absolute corpus gap,581,581,235,nats,2.763424429887778,2.5939901615167225,3.059628538260198,,,,
+baseline,constant,all,Contradiction win,228,228,228,fraction,0.0,0.0,0.0,0.0,0.0,,
+baseline,constant,all,Top-1,235,235,235,fraction,0.1856028368794326,0.18326063829787223,0.18815602836879425,0.18560283687943263,0.18560283687943266,,
+baseline,constant,all,Mean log q(G),235,235,235,nats,-1.6892563461956744,-1.70219086063084,-1.676227090248699,,,,

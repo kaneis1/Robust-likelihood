@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections import Counter, defaultdict
+from collections import defaultdict
 from statistics import fmean, median
 
 from robust_likelihood.multiwoz import DERIVED_DIR, claim1, dec_negation, domain_score, reference
@@ -541,8 +541,6 @@ def control(data, left_rows, right_rows, pilot, cfg):
 
 def coverage(data, cells, obs, model):
     """Parsed rows and complete comparisons are counted separately. Slots identify B2 or the changed probe."""
-    from robust_likelihood.multiwoz.verbalized import key
-
     changes = {r["item_id"]: r["changed"]["slot"] for r in data["probe"] if r["hyp_key"] == "ctrl:contra"}
     rows = []
     for method, scores in cells.items():
@@ -553,9 +551,11 @@ def coverage(data, cells, obs, model):
                                      else changes[r["item_id"]] if h == "ctrl:contra" else "shared")
             groups[r["group_type"], slot, r["variant"]].append(r)
         for (task, slot, variant), part in sorted(groups.items()):
+            parsed = sum(r["score"] is not None for r in part)
             rows.append({"model": model, "method": method, "unit": "score", "task": task, "slot": slot,
-                         "edit": variant, "attempted": len(part), "parsed": sum(r["score"] is not None for r in part),
-                         "invalid_keys": [key(r) for r in part if r["score"] is None]})
+                         "edit": variant, "attempted": len(part), "parsed": parsed, "excluded": len(part) - parsed,
+                         "zeros": sum(r.get("p") == 0 for r in part), "ones": sum(r.get("p") == 1 for r in part),
+                         "positive_floored": sum(0 < (r.get("p") or 0) < 1e-12 for r in part)})
     pop = observations(data, constant_rows(cells["T"]))
     for section, possible in pop["events"].items():
         for method, method_obs in obs.items():

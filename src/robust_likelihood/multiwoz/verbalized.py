@@ -587,6 +587,9 @@ def checked_model(folder, manifest, groups, model, stage):
     for m in methods + controls:
         subset = stage == "pilot" or m in controls
         cells[m] = inspect_cell(folder, model, m, pilot if subset else groups, manifest, info["signature"])
+        frozen = manifest["plain_prompts_sha256"]
+        if stage == "full" and model == BASE and m in frozen and cells[m]["prompts_sha256"] != frozen[m]:
+            raise ValueError(f"Prompt hashes for {m} differ from the frozen Base prompts")
     result = {"runtime": info, "cells": cells}
     if stage == "pilot":
         tests = read_json(folder / "smoke.json")
@@ -606,6 +609,8 @@ def checked_model(folder, manifest, groups, model, stage):
         result.update(passed=checks, projection=budget(manifest, model, cells, info["load_seconds"]),
                       diagnostics={k: t["repeat"] for k, t in tests.items()})
     else:
+        if info["signature"] != read_json(folder.parent / "pilot/runtime.json")["signature"]:
+            raise ValueError("Full and pilot scoring environments differ")
         result["passed"] = {m: not cells[m]["errors"] if m.startswith("T") else True for m in cells}
     return result
 

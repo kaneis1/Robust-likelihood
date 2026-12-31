@@ -1,0 +1,246 @@
+{
+  "batches": {
+    "item": 235,
+    "neg": 272
+  },
+  "config": {
+    "dtype": "bfloat16",
+    "examples": [
+      [
+        "Please send a receipt.",
+        7,
+        10,
+        "0.7"
+      ],
+      [
+        "Where is my parcel?",
+        2,
+        1000000,
+        "2e-6"
+      ],
+      [
+        "I need a copy.",
+        3,
+        20,
+        "0.15"
+      ],
+      [
+        "Can I reschedule?",
+        1,
+        1000,
+        "0.001"
+      ]
+    ],
+    "floor": 1e-12,
+    "margins": {
+      "corpus": 0.25,
+      "coverage": 0.95,
+      "log_q": 0.1,
+      "rate": 0.02
+    },
+    "max_new_tokens": 48,
+    "methods": [
+      "T",
+      "V",
+      "E"
+    ],
+    "min_parse_rate": 0.98,
+    "models": {
+      "qwen3_base": {
+        "controls": [
+          "V_reverse"
+        ],
+        "format": "F"
+      },
+      "qwen3_inst": {
+        "controls": [
+          "V_reverse",
+          "T_plain",
+          "V_plain"
+        ],
+        "format": "S"
+      }
+    },
+    "pilot_items": 24,
+    "practice": "A support script picks one of {total} equally likely first messages by index. The message \"{message}\" occurs at {count} indices. What is its probability? Give one number.\nAnswer: {answer}",
+    "question": "Given this goal, how likely is the following as the user's first message to the assistant? \"{U}\" Answer with a single probability between 0 and 1 and nothing else.",
+    "replicates": 2000,
+    "schema": 1,
+    "seed": 20270104,
+    "sensitivity_floors": [
+      1e-06,
+      1e-30
+    ],
+    "tie_tolerance": 1e-06
+  },
+  "counts": {
+    "all_named": 106,
+    "contra": 228,
+    "controls": 4944,
+    "demos": 8,
+    "full": 73224,
+    "items": 235,
+    "mismatch": 3,
+    "mismatch_units": 2,
+    "named": 430,
+    "neg_items": 232,
+    "omitted": 151,
+    "pairs": 1044,
+    "para_pairs": 1015,
+    "pilot": {
+      "item": 564,
+      "neg": 672
+    },
+    "probes": {
+      "fill1": 1415,
+      "orig": 1415,
+      "para1": 1375,
+      "typo1": 1415
+    },
+    "rewrites": {
+      "fill1": 235,
+      "para1": 229,
+      "typo1": 235
+    },
+    "rows": {
+      "item": 5620,
+      "neg": 6584
+    },
+    "strings": 233,
+    "units": {
+      "area": 97,
+      "food": 91,
+      "pricerange": 84
+    }
+  },
+  "demos": [
+    "PMUL2064",
+    "MUL0928",
+    "MUL1424",
+    "MUL0980",
+    "PMUL4267",
+    "MUL1224",
+    "PMUL2082",
+    "MUL0319"
+  ],
+  "frozen": "5b216b3f263fc5e3bb723fd95cfb461de5e3dce66b106b79160e5222f433df1c",
+  "history": {
+    "A5": {
+      "affirmation_respected": 1.0,
+      "contra_log_bf": 5.788337356165836,
+      "cost:all": 4.772735595703125,
+      "cost:area": 4.568952560424805,
+      "cost:food": 6.517148494720459,
+      "cost:pricerange": 3.896456718444824,
+      "flip:fill1": 0.03829787234042553,
+      "flip:para1": 0.05240174672489083,
+      "flip:typo1": 0.03829787234042553,
+      "mean_log_p_goal": -1.401597558635482,
+      "negation:area": 0.041237113402061855,
+      "negation:food": 0.0,
+      "negation:pricerange": 0.9880952380952381,
+      "negation_respected": 0.31985294117647056,
+      "top1": 0.44680851063829785
+    },
+    "B2": {
+      "affirmation_respected": {
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "items": 232,
+        "mean": 1.0,
+        "n": 272
+      },
+      "negation_respected": {
+        "ci95": [
+          0.2694992405164488,
+          0.36607142857142855
+        ],
+        "items": 232,
+        "mean": 0.31985294117647056,
+        "n": 544
+      }
+    }
+  },
+  "inputs_lf_sha256": {
+    "configs/multiwoz_verbalized.json": "41f9f1a5b17f883b5fa5327ff79a7dc592bfa85cd5555945912f81336e5dccb9",
+    "configs/simulator.json": "36e183fb7cce997e7e0f8408a03935c77a7ca925d304e49af5cc7c2780e896b6",
+    "data/multiwoz/derived/domains/restaurant/fewshot.json": "a03a2dfa2badd711d8ee2af3303158472bb826c66403c7f0a9e1d2b72832c868",
+    "data/multiwoz/derived/domains/restaurant/items.jsonl": "c60691917dc2d08787168161f29a2139e7750ce17c972ae04f30b7605663f7d6",
+    "data/multiwoz/derived/domains/restaurant/neg_units.jsonl": "58b4c526c0842bf9c3768441cdff8c848d712a1f3ed15dec5bf32eec7e29133d",
+    "data/multiwoz/derived/domains/restaurant/para.jsonl": "4d47b1446b1faab803e646e50a62007ab53fc25fc80a1b886bbcf9e5d2304efb",
+    "data/multiwoz/derived/domains/restaurant/probe.jsonl": "f3099378e7074864214ed87557f778111e63068f78e5161d49f4d336bed5c6d2",
+    "data/multiwoz/derived/domains/restaurant/units.jsonl": "bf4052ed0c1b5c3ed047979260a43020855c206509a70387eea0957c3c5b286c",
+    "data/multiwoz/derived/reference_replicates.json": "f489a11a88e633fac4a3c7b643b0f2241fb6fe9babe384d209c3fdc726693d53",
+    "data/multiwoz/derived/reference_table.json": "9bc1e9edf95c1f4004fee3a6349a41ea6e3782aef3b1ad96ff39bacc874d25e3",
+    "docs/week_dec15_results/metrics_b.json": "1ab396fb57a910a3a32871fcab9dfc4aeb3488e31249ed26229e743d4f313c55",
+    "docs/week_jan04_results/metrics_a5.json": "f4a6efcdc7964a1853a50a0edee0274821ac8c5162a3d779aab0a4b8bf9b3b2a"
+  },
+  "models": {
+    "qwen3_base": {
+      "end_text": "\n",
+      "formats": [
+        "F"
+      ],
+      "id": "Qwen/Qwen3-8B-Base",
+      "license": "apache-2.0",
+      "primary": "F",
+      "revision": "49e3418fbbbca6ecbdf9608b4d22e5a407081db4"
+    },
+    "qwen3_inst": {
+      "end_token": "<|im_end|>",
+      "formats": [
+        "S"
+      ],
+      "id": "Qwen/Qwen3-8B",
+      "license": "apache-2.0",
+      "primary": "S",
+      "revision": "b968826d9c46dd6066d109eabc6255188de91218",
+      "separator": "",
+      "speaker_role": "assistant",
+      "template_kwargs": {
+        "enable_thinking": false
+      }
+    }
+  },
+  "ordered_rows_sha256": "0c21526ec5ad09a9fa608a832edbd2f25834a2b01b8e408a7ece47e28b83c72b",
+  "pilot": [
+    "SNG0748",
+    "SNG1374",
+    "SNG0568",
+    "SNG0642",
+    "SNG0492",
+    "SNG0621",
+    "SNG0510",
+    "SNG1281",
+    "SNG0608",
+    "SNG0745",
+    "SNG0682",
+    "SNG0725",
+    "SNG01683",
+    "SNG0686",
+    "SNG0663",
+    "SNG02051",
+    "SNG0627",
+    "SNG0701",
+    "SNG0633",
+    "SNG0547",
+    "SNG0744",
+    "SNG0696",
+    "SNG01777",
+    "SNG01292"
+  ],
+  "pilot_batches": {
+    "item": 24,
+    "neg": 25
+  },
+  "plain_prompts_sha256": {
+    "E": "bbc6b8f685d77c449ff948c8a837b52a11dc5aef645c9f022d3ee47d998db070",
+    "V": "fefce4020a35d9de7cba0c1087a1e579d1687c36cfbd58545ffcf0c632317d06",
+    "V_reverse": "cda6e990dd08221e512b0a1ad18adc0addb5c22a37c9217ff70f93469fdba051"
+  },
+  "run": "partV-01",
+  "status": "prepared",
+  "wrappers_sha256": "9ca908c4459b2132ad57fe6b8a7358e8e4e62f4070a9ba99f3ef4955dc573653"
+}

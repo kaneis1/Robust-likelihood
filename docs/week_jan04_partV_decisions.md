@@ -42,7 +42,7 @@ padding directions. No simulated output enters the experiment.
 Both local pilot preflights stopped before model loading. The GPU reported 8,518,369,280 bytes
 total and 7,385,120,768 bytes free. The installed torch build also lacks sm_120 support and
 the two pinned snapshots are absent from the Hugging Face cache. No local sbatch is available.
-The configured NUS route timed out twice during the SSH handshake before authentication.
+The configured NUS route timed out on three attempts during the SSH handshake before authentication.
 No cluster job was submitted. **STOP 2 remains blocked** for both checkpoints. There are zero
 completed model rows. Strict validity, peak allocated memory, throughput, recommended wall time
 and GPU-hours are unmeasured. Do not use the A5 timing as a Part V measurement.
@@ -76,3 +76,32 @@ against metrics_a5.json matched exactly (maximum absolute difference 0). No hist
 enter the new paired estimates. The constant scorer gave zero drift, zero negation,
 affirmation and contradiction wins, and the uniform top-1 of 0.185603. All 24 focused tests
 passed in 8.19 seconds, including whole-unit missingness and the positive B2 fixture.
+
+## V5 · Report and regression checks
+
+The [CPU report](week_jan04_partV_results/summary.md) records the frozen inputs, analytic
+baseline, oracle and archive checks. Its coverage table lists planned rows. The scored
+report remains gated. The four figures, raw diagnostics, paired findings, controls and
+prediction outcomes have no new measurements. The --prepared-only flag produces this
+validation report without mixing the archive into T. The two Bash blocks passed bash -n.
+The main and control counts in the coverage file sum to 78,168. No files were pushed.
+
+The end-to-end test exercises pilot checks, reuse, both full cells per method, controls,
+the four figure exports (PNG, PDF and source CSV), and failed parse and hash checks in a
+temporary directory. An early fixture used decimal offsets for exact ties. Subtraction
+introduced tiny differences, so the fixture now uses exactly representable binary offsets.
+The strict decision rule and the separate 1e-6 tolerance diagnostic are unchanged.
+
+The separate January student regression used the December manifest's phase2 and Jev folders,
+its negation set and the saved R-mlp chat-augon-20261124 predictions. Both thread settings
+gave the same two one-ulp differences from the archived metrics_c3 block. In cont, the upper
+95% limit on posterior_hrewrite sd_p_goal was 0.10237765455917949 instead of 0.1023776545591795.
+The seen_food mean_log_p_goal upper limit was −1.1333501872403775 instead of −1.1333501872403773.
+Every other value matched. Replaying the unmodified source from 86561de on this machine
+gave exactly the current block. The archived difference therefore predates Part V.
+The single-thread, default and original-source checks took 55.65, 43.81 and 44.12 seconds.
+
+The final python -m pytest run passed all 399 tests in 152.34 seconds. STOP 1 passed again
+with the original frozen hash. The next model operation is the Base pilot. A local transfer
+bundle of the five Part V commits belongs under results/multiwoz/partV-01 and requires
+86561de in the receiving repository. No historical score files are needed for full inference.
