@@ -357,6 +357,9 @@ def main(argv: list[str] | None = None) -> int:
     noise_analyze_parser = sub.add_parser("sim-noise-analyze", help="simulator study: noise floor against real shifts")
     noise_analyze_parser.add_argument("--runs", nargs="*", default=[], help="sim-noise and sim-score run folders")
     noise_analyze_parser.add_argument("--out", default=str(Path("docs") / "simulator_results"))
+    for name in ("v-prepare", "v-check"):
+        part_v = sub.add_parser(name, help="Part V restaurant comparison")
+        part_v.add_argument("--run", required=True)
     args = parser.parse_args(argv)
     try:
         return _dispatch(args)
@@ -375,6 +378,12 @@ def main(argv: list[str] | None = None) -> int:
 
 def _dispatch(args) -> int:
     root = repo_root()
+    if args.command in ("v-prepare", "v-check"):
+        from robust_likelihood.multiwoz import verbalized
+
+        result = verbalized.run_prepare(root, args.run, check=args.command == "v-check")
+        print(json.dumps(result, indent=2))
+        return 0
     config = load_config(root)
     if args.command == "download":
         summary = download(root, config)

@@ -1,0 +1,25 @@
+# Part V decisions and execution record
+
+## V1 · 31 December 2026
+
+Started from week-jan04 at 86561de596a8738ed44cd988f36887f1ae935f5d on the new local
+branch multiwoz-verbalized. Left the supplied plan, mention-bias work and other untracked files
+in place. The original test run passed all 374 tests in 231.10 seconds. Used PYTHONPATH=src
+for new CLI calls in the local checkout. The Slurm wrapper already sets it.
+
+Appendix A passed before implementation. **STOP 1 passed** for partV-01. Both v-prepare
+and v-check verified 235 items, 233 distinct turns, 1,044 original pairs, 1,015 paraphrase pairs,
+5,620 probe scores and 6,584 B2 scores across 272 units. The fixed pilot has 24 item batches
+and 25 B2 batches (564 + 672 rows). Three mismatched items affect two B2 units.
+The commands print all four turns and eight hypotheses of SNG01165|neg:food. Italian is one
+of six alternatives to Thai. Rejecting Thai alone cannot single out Italian.
+
+The frozen manifest hash is 5b216b3f263fc5e3bb723fd95cfb461de5e3dce66b106b79160e5222f433df1c.
+The row hash is 0c21526ec5ad09a9fa608a832edbd2f25834a2b01b8e408a7ece47e28b83c72b.
+Hash JSON canonically and normalize source file newlines to LF across Git worktrees. Hash
+H and U as separate literal UTF-8 strings. Preserve saved group order within the hash-selected
+pilot. Render chat with the pinned tokenizer and check the rendered hashes before reuse.
+
+Archived December B2 and January A5 both give 174/544 negations and 272/272 affirmations.
+A5 gives top-1 0.446809, mean log q(G) −1.401598 and contradiction log BF 5.788337.
+These numbers are historical checks only. No API calls, training or new data draws.

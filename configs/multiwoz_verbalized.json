@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "seed": 20270104,
+  "replicates": 2000,
+  "pilot_items": 24,
+  "methods": ["T", "V", "E"],
+  "models": {
+    "qwen3_base": {"format": "F", "controls": ["V_reverse"]},
+    "qwen3_inst": {"format": "S", "controls": ["V_reverse", "T_plain", "V_plain"]}
+  },
+  "dtype": "bfloat16",
+  "max_new_tokens": 48,
+  "min_parse_rate": 0.98,
+  "floor": 1e-12,
+  "sensitivity_floors": [1e-6, 1e-30],
+  "tie_tolerance": 1e-6,
+  "margins": {"coverage": 0.95, "rate": 0.02, "log_q": 0.1, "corpus": 0.25},
+  "question": "Given this goal, how likely is the following as the user's first message to the assistant? \"{U}\" Answer with a single probability between 0 and 1 and nothing else.",
+  "practice": "A support script picks one of {total} equally likely first messages by index. The message \"{message}\" occurs at {count} indices. What is its probability? Give one number.\nAnswer: {answer}",
+  "examples": [
+    ["Please send a receipt.", 7, 10, "0.7"],
+    ["Where is my parcel?", 2, 1000000, "2e-6"],
+    ["I need a copy.", 3, 20, "0.15"],
+    ["Can I reschedule?", 1, 1000, "0.001"]
+  ]
+}
