@@ -146,7 +146,7 @@ def observations(data, rows, *, floor=1e-12, mode="floor", tolerance=1e-6):
                 for k in ("contra", f"contra/{slot}"):
                     events[k][idx] = {"win": d > 0, "tie": d == 0, "loss": d < 0, "mean_D": d, "median_D": d}
             ratios[idx] = (kind, d)
-            for edit in variants[item]:
+            for edit in sorted(variants[item]):
                 c, e = (scores.get((item, edit, h)) for h in (gold, other))
                 if None in (c, e):
                     continue
@@ -215,7 +215,8 @@ def rate_bounds(left, right, universe, field):
         return None
     def bounds(rows):
         total = math.fsum(rows[k][field] for k in universe if k in rows)
-        return total / len(universe), (total + len(universe) - len(rows.keys() & universe)) / len(universe)
+        missing = len(universe) - len(rows.keys() & universe)
+        return total / len(universe), (total + missing) / len(universe)
     lo, hi = bounds(left)
     if right is None:
         return [lo, hi]
@@ -478,7 +479,23 @@ def predictions(vt, exact):
         "P-V2": aff >= .98 if aff is not None else None,
         "P-V3": None if None in values[3:5] else all(x < 0 for x in values[3:5]),
         "P-V4": values[-1] < 0 if values[-1] is not None else None,
-        "P-V5": exact["violation"] if exact["usable"] == exact["distinct"] or exact["violation"] else None}
+        "P-V5": exact["violation"] if exact and (exact["usable"] == exact["distinct"] or exact["violation"]) else None}
+
+
+def zero_diagnostics(rows, verbal, token):
+    """Descriptive decomposition of log loss. Never condition the main estimate on the answer."""
+    posts = [x["events"].get("post/orig", {}) for x in (token, verbal)]
+    gold = {(r["item_id"],): r.get("p") for r in rows
+            if r["variant"] == "orig" and r["hyp_key"] == "G|impl"}
+    usable = sorted(posts[0].keys() & posts[1].keys() & gold.keys())
+    out = {}
+    for tag, zero in (("gold_zero", True), ("gold_positive", False)):
+        keys = [key for key in usable if gold[key] is not None and (gold[key] == 0) == zero]
+        means = [fmean(post[k]["log_q"] for k in keys) if keys else None for post in posts]
+        out[tag] = {"n": len(keys), "paired": len(usable), "token_log_q": means[0],
+                    "verbal_log_q": means[1], "contribution_to_change":
+                    (means[1] - means[0]) * len(keys) / len(usable) if keys else None}
+    return out
 
 
 def analyze(data, cells, cfg, refs):
@@ -493,8 +510,9 @@ def analyze(data, cells, cfg, refs):
     main["uniform_prior"] = {k: v for k, v in main["constant"].items() if k.startswith("post/")}
     main["reliability"]["constant"] = reliability(constant, set(ids))
     main["zero_vectors"] = {m: len(o["zero_vectors"]) for m, o in obs.items()}
+    main["zero_diagnostics"] = zero_diagnostics(cells["V"], obs["V"], obs["T"])
     main["coherence"] = {m: coherence(rows) for m, rows in cells.items()}
-    main["scale"] = probability_scale(cells["T"], cells["E"])
+    main["scale"] = probability_scale(cells["T"], cells["E"]) if "E" in cells else None
     main["without_mismatch"] = evaluate(constant, obs, Bootstrap(kept, cfg["replicates"], cfg["seed"]), refs)
     main["screen"] = screen(main["paired"]["V-T"], cfg["margins"])
     main["sensitivity"] = {}
@@ -502,15 +520,23 @@ def analyze(data, cells, cfg, refs):
             ("positive", 0), ("exclude_zero", cfg["floor"])]:
         alt = {"T": obs["T"]}
         for m in ("V", "E"):
+            if m not in cells:
+                continue
             alt[m] = observations(data, cells[m], floor=floor, mode=mode, tolerance=cfg["tie_tolerance"])
         check = evaluate(constant, alt, boot, refs, compact=True)
         check["screen"] = screen(check["paired"]["V-T"], cfg["margins"])
         main["sensitivity"][str(floor) if mode == "floor" else mode] = check
-    main["screen"]["floor_sensitive"] = any(
-        entry["screen"]["status"] != main["screen"]["status"] or
-        entry["screen"]["evidence_of_gain"] != main["screen"]["evidence_of_gain"]
-        for entry in main["sensitivity"].values())
-    if main["screen"]["floor_sensitive"]:
+    # Changing the numerical floor preserves coverage. Restricting to positive vectors may
+    # instead remove every eligible unit, in which case there is no estimate to compare.
+    def changed(label):
+        alt = main["sensitivity"][label]["screen"]
+        return (alt["status"], alt["evidence_of_gain"]) != (
+            main["screen"]["status"], main["screen"]["evidence_of_gain"])
+
+    main["screen"]["primary_floor_status"] = main["screen"]["status"]
+    main["screen"]["floor_sensitive"] = any(changed(str(f)) for f in cfg["sensitivity_floors"])
+    main["screen"]["zero_exclusion_sensitive"] = any(changed(label) for label in ("positive", "exclude_zero"))
+    if main["screen"]["floor_sensitive"] or main["screen"]["zero_exclusion_sensitive"]:
         main["screen"]["status"] = "inconclusive"
     return main, obs
 
@@ -557,7 +583,7 @@ def coverage(data, cells, obs, model):
                          "zeros": sum(r.get("p") == 0 for r in part), "ones": sum(r.get("p") == 1 for r in part),
                          "positive_floored": sum(0 < (r.get("p") or 0) < 1e-12 for r in part)})
     pop = observations(data, constant_rows(cells["T"]))
-    for section, possible in pop["events"].items():
+    for section, possible in sorted(pop["events"].items()):
         for method, method_obs in obs.items():
             mine = set(method_obs["events"].get(section, {}))
             for ref in [name for name in obs if name != method]:

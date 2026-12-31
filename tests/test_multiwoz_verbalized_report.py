@@ -1,11 +1,12 @@
 """End-to-end CPU fixture. Nothing is written to the project results directories."""
 
+import csv
 from collections import Counter
 from types import SimpleNamespace
 
 import pytest
 
-from robust_likelihood.multiwoz import verbalized as v, verbalized_analysis as analysis, verbalized_report as report
+from robust_likelihood.multiwoz import verbalized as v, verbalized_report as report
 from robust_likelihood.storage import read_json, read_jsonl, repo_root
 
 
@@ -30,12 +31,15 @@ class FakeScorer:
                                "ending": end, "length": 10, "tokens": 2, "floored": False,
                                "reply_ids": [int(r["u_sha256"][:12], 16), 99],
                                "trace": [{"id": 99, "logp": -total, "cumulative_S": total, "text": end}]})
+            elif self.reject_exact and method == "E":
+                values.append(v.parse_answer("Answer: 0.5", "end"))
             else:
                 values.append(v.parse_answer("0" if r["hyp_key"] == "X" else "0.5", "end"))
         return values
 
 
-def test_gated_report_and_figures(tmp_path, monkeypatch):
+@pytest.mark.parametrize("reject_exact", [False, True])
+def test_gated_report_and_figures(tmp_path, monkeypatch, reject_exact):
     torch = pytest.importorskip("torch")
     pytest.importorskip("matplotlib")
     root = repo_root()
@@ -57,7 +61,9 @@ def test_gated_report_and_figures(tmp_path, monkeypatch):
     monkeypatch.setattr(torch.cuda, "mem_get_info", lambda: (2, 3))
 
     def load(m, name, prompts, demos):
-        return FakeScorer(m, name), {"signature": name, "load_seconds": 1, "model": name, "frozen": v.fingerprint(m)}
+        fake = FakeScorer(m, name)
+        fake.reject_exact = reject_exact
+        return fake, {"signature": name, "load_seconds": 1, "model": name, "frozen": v.fingerprint(m)}
 
     monkeypatch.setattr(v, "load_scorer", load)
     with pytest.raises(ValueError, match="STOP 2"):
@@ -65,21 +71,57 @@ def test_gated_report_and_figures(tmp_path, monkeypatch):
     for model in (v.BASE, v.INST):
         v.run_score(root, "test", model, "pilot")
     check = v.check_stage(root, "test", "pilot")
-    assert check["passed"]
+    assert check["passed"] == (not reject_exact)
+    assert check["models"][v.BASE]["passed"] == {"T": True, "V": True, "E": not reject_exact}
+    budget = check["models"][v.BASE]["eligible_budget"]["estimated_seconds_by_cell_and_family"]
+    assert ("E_item" in budget) == (not reject_exact)
     for model in (v.BASE, v.INST):
         v.run_score(root, "test", model, "full", resume=True)
-    assert v.check_stage(root, "test", "full")["passed"]
+    check = v.check_stage(root, "test", "full")
+    assert check["passed"] and check["all_planned_cells"] == (not reject_exact)
     result = report.run_report(root, "test")
     assert result["primary"]["value"] == 0
-    assert result["predictions"]["P-V5"]
+    assert result["predictions"]["P-V5"] is (None if reject_exact else True)
     full = read_json(v.REPORT / "metrics_v.json")
+    assert full["status"] == ("partial" if reject_exact else "scored")
+    assert (full["totals"]["blocked"] > 0) == reject_exact
+    assert full["totals"]["invalid"] == 0
+    assert full["totals"]["attempted"] == sum(c["attempted"] for m in check["models"].values()
+                                             for c in m["cells"].values())
+    assert ("E" in full["models"][v.BASE]["available"]) == (not reject_exact)
+    assert ("E-T" in full["models"][v.INST]["paired"]) == (not reject_exact)
     assert len(full["controls"]) == 6
     assert full["models"][v.BASE]["sensitivity"]["positive"]["paired"]["V-T"]["neg/success"]["n"] == 0
+    summary = (v.REPORT / "summary.md").read_text(encoding="utf-8")
+    assert ("failed the format check on Base and Instruct" in summary) == reject_exact
+    assert "Positive vectors only | — (0/" in summary
+    assert "First winner changes after paraphrasing" in summary
+    assert "fig1_negation.png" in summary
+    assert "with the plain Base format" in summary
+    assert all(line == line.rstrip() for line in summary.splitlines())
+    with (v.REPORT / "coverage.csv").open(encoding="utf-8", newline="") as file:
+        rows = list(csv.DictReader(file))
+    for model in (v.BASE, v.INST):
+        sections = [r["task"] for r in rows if r["model"] == model and r["unit"] == "comparison"]
+        assert sections and sections == sorted(sections)
     for stem in report.FIGURES:
         for ext in ("csv", "png", "pdf"):
             assert (v.REPORT / (stem + "." + ext)).stat().st_size > 100
     for path in ("summary.md", "examples.md", "manifest_v.json", "coverage.csv", "scorecard.csv"):
         assert (v.REPORT / path).stat().st_size > 100
+    full = v.RESULTS_DIR / "test" / v.BASE / "full"
+    if reject_exact:
+        assert not (full / "E.jsonl").exists()
+        (full / "E.jsonl").write_text("{}\n")
+        assert "blocked method" in v.check_stage(root, "test", "full")["errors"][v.BASE]
+        (full / "E.jsonl").unlink()
+    rows = read_jsonl(full / "V.jsonl")
+    rows[0]["prompt_sha256"] = "damaged"
+    v.write_jsonl(full / "V.jsonl", rows)
+    meta = read_json(full / "V.json")
+    v.write_json(full / "V.json", dict(meta, sha256=v.fingerprint(rows),
+                                      prompts_sha256=v.fingerprint([r["prompt_sha256"] for r in rows])))
+    assert "Prompt hashes" in v.check_stage(root, "test", "full")["errors"][v.BASE]
     pilot = v.RESULTS_DIR / "test" / v.BASE / "pilot"
     rows = read_jsonl(pilot / "V.jsonl")
     for row in rows[:10]:
@@ -89,13 +131,5 @@ def test_gated_report_and_figures(tmp_path, monkeypatch):
     v.write_json(pilot / "V.json", dict(meta, sha256=v.fingerprint(rows)))
     check = v.check_stage(root, "test", "pilot")
     assert not check["passed"]
-    assert check["models"][v.BASE]["passed"] == {"T": True, "V": False, "E": True}
+    assert check["models"][v.BASE]["passed"] == {"T": True, "V": False, "E": not reject_exact}
     assert check["models"][v.INST]["passed"]["V"]
-    full = v.RESULTS_DIR / "test" / v.BASE / "full"
-    rows = read_jsonl(full / "V.jsonl")
-    rows[0]["prompt_sha256"] = "damaged"
-    v.write_jsonl(full / "V.jsonl", rows)
-    meta = read_json(full / "V.json")
-    v.write_json(full / "V.json", dict(meta, sha256=v.fingerprint(rows),
-                                      prompts_sha256=v.fingerprint([r["prompt_sha256"] for r in rows])))
-    assert "Prompt hashes" in v.check_stage(root, "test", "full")["errors"][v.BASE]

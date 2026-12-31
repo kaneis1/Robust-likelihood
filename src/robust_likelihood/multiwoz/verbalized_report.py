@@ -54,7 +54,7 @@ def fmt(x, precision=3):
     return "—" if x is None else f"{x:.{precision}f}"
 
 
-def estimate(cell, paired=False):
+def estimate(cell, paired=False, *, counts=True):
     value, ci = cell["value"], cell["ci95"]
     if value is None:
         return "—"
@@ -64,7 +64,7 @@ def estimate(cell, paired=False):
     text = fmt(value * scale, digits) + suffix
     if ci:
         text += f" [{fmt(ci[0] * scale, digits)}, {fmt(ci[1] * scale, digits)}]"
-    return text + f" ({cell['n']}/{cell['total']})"
+    return text + (f" ({cell['n']}/{cell['total']})" if counts else "")
 
 
 def scores_csv(model, label, stats, *, paired=False, subset="all"):
@@ -82,14 +82,94 @@ def scores_csv(model, label, stats, *, paired=False, subset="all"):
     return rows
 
 
+def rate(row):
+    return "—" if row["value"] is None else f"{row['value'] * 100:.1f}%"
+
+
+def paired_details(result):
+    """Show the distinctions that can disappear in aggregate robustness or accuracy."""
+    effects = result["paired"]["V-T"]
+    comparisons = result["comparisons"]["V-T"]
+    lines = ["### Negation and ties", "",
+             "Respect means the edit lowered the score of the mentioned value X relative to its alternatives. "
+             "A reversal is stricter. X must lead on affirmation and fall below the alternatives’ mean on negation.", "",
+             "| Slot | Paired edits | T respect | V respect | V − T [95% interval] | V tie | V reversal | V strictly last |",
+             "|---|---:|---:|---:|---|---:|---:|---:|"]
+    for s, name in zip(("", "/food", "/area", "/pricerange"), ("All", "Food", "Area", "Price")):
+        prefix = "neg" + s
+        respect = effects[prefix + "/success"]
+        cols = [name, str(respect["n"]), rate(respect["right"]), rate(respect["left"]), estimate(respect, True)]
+        cols += [rate(effects[prefix + "/" + k]["left"]) for k in ("tie", "reversal", "last")]
+        lines.append("| " + " | ".join(cols) + " |")
+    (neither, lost), (fixed, both) = comparisons["decisions"]["neg"]["failure_success"]
+    lines += ["", f"V corrected {fixed} T failures and lost {lost} T successes. Both succeeded on {both} edits "
+              f"and both failed on {neither}. Ties count as failures. The equal-slot averages were "
+              f"{rate(effects['neg/macro']['right'])} for T and {rate(effects['neg/macro']['left'])} for V.", "",
+              f"The 1e-6 nat tolerance changes {rate(effects['neg/tolerance_change']['right'])} of T decisions "
+              f"and {rate(effects['neg/tolerance_change']['left'])} of V decisions. "
+              "The main comparison uses the exact sign.", "",
+              "### Evidence on the original turn", "",
+              "| Metric | T | V | V − T [95% interval] |", "|---|---:|---:|---|"]
+    rows = [("Named evidence retained", "size/named/kept"), ("Omitted evidence retained", "size/omitted/kept"),
+            ("Contradiction log ratio", "contra/mean_D"), ("Posterior Brier score", "post/orig/brier"),
+            ("Top-1, all slots named", "post/orig/named/top1"), ("Top-1, some omitted", "post/orig/omitted/top1"),
+            ("Tied first place", "post/orig/top_tie"), ("All classes tied", "post/orig/constant"),
+            ("First winner changes after paraphrasing", "change/para1/first_flip"),
+            ("No shared winners after paraphrasing", "change/para1/disjoint")]
+    for name, key in rows:
+        effect = effects[key]
+        show = rate if effect["rate"] else lambda stat: fmt(stat["value"])
+        lines.append(f"| {name} | {show(effect['right'])} | {show(effect['left'])} | {estimate(effect, True)} |")
+    original = comparisons["ranking"]["orig"]
+    ratios = comparisons["ratios"]["all"]
+    lines += ["", "Evidence retained is the mean of the three slot means divided by the corresponding mean corpus "
+              "reference. A ratio of 1 matches this proxy. Smaller Brier scores are better.", "",
+              f"Across {original['n']} complete original rankings, the median Spearman correlation was "
+              f"{fmt(original['rho']['value'])} with {original['undefined']} undefined constant rankings. "
+              f"Top sets matched on {rate(original['same_top'])}. Of {ratios['n']} paired goal contrasts, "
+              f"{rate(ratios['within_factor_two'])} agreed within a factor of two.", "",
+              "### Sensitivity to missing answers and zeros", "",
+              "| Analysis | Negation V − T [95% interval] | V mean log q(G) | V corpus gap |",
+              "|---|---|---:|---:|"]
+    alternatives = [("Primary floor 1e-12", result),
+                    ("Exclude mismatched items", result["without_mismatch"])]
+    alternatives += [({"positive": "Positive vectors only", "exclude_zero": "Exclude all-zero vectors"}.get(k, "Floor " + k), r)
+                     for k, r in result["sensitivity"].items()]
+    for label, entry in alternatives:
+        paired = entry["paired"]["V-T"]
+        neg = paired["neg/success"]
+        change = estimate(neg, True) if neg["n"] else f"— (0/{neg['total']})"
+        details = [f"{fmt(paired[k]['left']['value'])} ({paired[k]['n']}/{paired[k]['total']})"
+                   for k in ("post/orig/log_q", "size/abs_gap")]
+        lines.append(f"| {label} | {change} | {details[0]} | {details[1]} |")
+    lower, upper = effects["neg/success"]["missing_bounds"]
+    if effects["neg/success"]["n"] < effects["neg/success"]["total"]:
+        lines += ["", f"Allowing every missing outcome to favor either side bounds the full-sample difference "
+                  f"at [{lower:.1f}, {upper:.1f}] pp. These bounds address missingness alone.", ""]
+    else:
+        lines += ["", "Every eligible negation has a paired result at the primary floor.", ""]
+    split = result["zero_diagnostics"]
+    zero, positive = split["gold_zero"], split["gold_positive"]
+    if zero["n"] and positive["n"]:
+        lines += ["**Where the log-score change came from.** In a descriptive check after scoring, "
+                  f"V gave the recorded goal a zero on {zero['n']} of {zero['paired']} original turns. "
+                  f"These turns contributed {zero['contribution_to_change']:+.3f} nats to the overall change "
+                  f"in mean log q(G). The {positive['n']} positive answers contributed "
+                  f"{positive['contribution_to_change']:+.3f} nats. Both groups remain in the primary estimate.", ""]
+    return lines
+
+
 def commands(run):
     cmd = "python -m robust_likelihood.multiwoz"
     return f"""## Reproduce
 
-Use the project checkout with the dev, lm and figures extras and both pinned snapshots cached.
-Keep the same run directory for every command. Raw batches and traces live under
-`results/multiwoz/{run}/`. The Slurm jobs run sequentially. Review the measured pilot
-budget and validity before starting the second block. A failed check leaves its files in place.
+For a CPU replay with the saved batches and the project installed, use
+`{cmd} v-report --run {run}`. This rechecks both stages before analysis.
+Raw batches and traces live under `results/multiwoz/{run}/` and stay out of Git.
+To repeat inference, use a fresh checkout with the dev, lm and figures extras, the original
+derived data and both pinned snapshots cached. The Slurm jobs run sequentially. Review the measured pilot
+budget and validity before starting the second block. A failed pilot leaves its files in place.
+The full scorer skips rejected methods and their controls. A missing pilot blocks its checkpoint.
 
 ```bash
 set -e
@@ -97,19 +177,23 @@ export PYTHONPATH="$PWD/src"
 python -m pytest
 {cmd} v-prepare --run {run}
 {cmd} v-check --run {run}
-flags=(--wait --ignore-pbs -p gpu --gres=gpu:h100-47:1 --export=ALL,VENV_DIR=/var/tmp/cuizq-rl,VENV_TAR=$HOME/envs/cuizq-rl.tar)
-sbatch "${{flags[@]}}" --time=03:00:00 scripts/sim_job.sh multiwoz v-score --run {run} --model qwen3_base --stage pilot
-sbatch "${{flags[@]}}" --time=03:00:00 scripts/sim_job.sh multiwoz v-score --run {run} --model qwen3_inst --stage pilot
-{cmd} v-check --run {run} --stage pilot
+export VENV_DIR=/var/tmp/cuizq-rl VENV_TAR="$HOME/envs/cuizq-rl.tar"
+flags=(--wait --ignore-pbs -p gpu --gres=gpu:h100-47:1 --export=ALL)
+sbatch "${{flags[@]}}" --time=00:30:00 scripts/sim_job.sh multiwoz v-score --run {run} --model qwen3_base --stage pilot
+sbatch "${{flags[@]}}" --time=00:30:00 scripts/sim_job.sh multiwoz v-score --run {run} --model qwen3_inst --stage pilot
+if ! {cmd} v-check --run {run} --stage pilot
+then
+  echo 'Inspect check_pilot.json. Do not run methods that failed STOP 2.'
+fi
 ```
 
-Continue in the same Bash session after STOP 2 passes. The time limit in minutes comes from
-each pilot's measured throughput, load time and 20% margin.
+Continue with the approved methods in the same Bash session after reviewing STOP 2.
+The wall time allows at least 30 minutes for each checkpoint, including the controls.
 
 ```bash
 for model in qwen3_base qwen3_inst
 do
-  minutes=$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["models"][sys.argv[2]]["projection"]["wall_minutes"])' results/multiwoz/{run}/check_pilot.json "$model")
+  minutes=$(python -c 'import json,sys; print(max(30,json.load(open(sys.argv[1]))["models"][sys.argv[2]]["eligible_budget"]["wall_minutes"]))' results/multiwoz/{run}/check_pilot.json "$model")
   sbatch "${{flags[@]}}" --time="$minutes" scripts/sim_job.sh multiwoz v-score --run {run} --model "$model" --stage full --resume
 done
 {cmd} v-check --run {run} --stage full
@@ -172,7 +256,7 @@ def example_inputs(data):
 
 
 def prepared_only(root, run, manifest, data, groups, out, refs):
-    if (out / "metrics_v.json").exists() and read_json(out / "metrics_v.json").get("status") == "scored":
+    if (out / "metrics_v.json").exists() and read_json(out / "metrics_v.json").get("status") in ("scored", "partial"):
         raise ValueError("Refusing to replace a scored report with a preparation report")
     cfg = manifest["config"]
     pop = analysis.observations(data, analysis.constant_rows([r for group in groups for r in group]))
@@ -261,7 +345,7 @@ def scored_examples(data, all_cells, diagnostics, obs):
                 lines += [""]
         lines += case_lines(units[v.CASE], all_cells[model])
         t, verbal = [obs[model][k]["events"].get("neg", {}) for k in ("T", "V")]
-        for name, success in (("First correction", True), ("First reversal", False)):
+        for name, success in (("First T failure corrected by V", True), ("First T success lost by V", False)):
             found = sorted(k for k in t.keys() & verbal.keys()
                            if verbal[k]["success"] == success and t[k]["success"] != success)
             lines += [f"### {name}", ""]
@@ -281,6 +365,8 @@ def figures(out, metrics, observations):
     import matplotlib.pyplot as plt
     from matplotlib.lines import Line2D
 
+    active = [m for m in METHODS if any(m in result["available"] for result in metrics.values())]
+
     def finish(fig, index, source, title, methods):
         stem = FIGURES[index-1]
         fig.suptitle(title, x=.075, ha="left", weight="bold", fontsize=15)
@@ -293,7 +379,7 @@ def figures(out, metrics, observations):
         fig.tight_layout(rect=(.01, .01, .99, .93), pad=1.4)
         write_csv(out / (stem + ".csv"), source)
         fig.savefig(out / (stem + ".png"), dpi=180)
-        fig.savefig(out / (stem + ".pdf"))
+        fig.savefig(out / (stem + ".pdf"), metadata={"CreationDate": None, "ModDate": None})
         plt.close(fig)
 
     def plot_stat(ax, model, method, metric, label, pos, scale):
@@ -319,7 +405,9 @@ def figures(out, metrics, observations):
                 for x, group in enumerate(groups):
                     name = (("neg", "aff")[j] + f"/{group}/success" if index == 1 else
                             f"post/orig/{group}/" + ("top1", "log_q")[j])
-                    for offset, method in zip((-.14, 0, .14), METHODS):
+                    methods = list(metrics[model]["available"])
+                    for n, method in enumerate(methods):
+                        offset = .14 * (n - (len(methods) - 1)/2)
                         plot_stat(ax, model, method, name, group, x + offset, scale)
                 ax.set_xticks(range(len(groups)), ("Food", "Area", "Price") if index == 1 else
                               ("All slots named", "Some omitted"))
@@ -327,7 +415,7 @@ def figures(out, metrics, observations):
                 if scale == 100:
                     ax.set_ylim(-4, 104)
                 ax.set_title(title + " · " + label, loc="left")
-        finish(fig, index, source, "Evidence by slot" if index == 1 else "Posterior by slot coverage", METHODS)
+        finish(fig, index, source, "Evidence by slot" if index == 1 else "Posterior by slot coverage", active)
 
     source = []
     fig, axes = plt.subplots(2, 2, figsize=(11, 7.2))
@@ -336,14 +424,14 @@ def figures(out, metrics, observations):
             ax = axes[i, j]
             ax.set_title(title + (" · Typo" if j == 0 else " · Paraphrase"), loc="left")
             ax.set(xlabel="Median absolute change in D (nats)", ylabel="Contradiction wins (%)", ylim=(-5, 105))
-            for method in COLORS:
+            for method in [*metrics[model]["available"], "constant"]:
                 stats = metrics[model]["constant"] if method == "constant" else metrics[model]["available"][method]
                 x, y = stats[f"edit/{edit}/drift"], stats["contra/win"]
                 source.append(dict(model=model, method=method, edit=edit, drift=x["value"], pairs=x["n"],
                                    wins=y["value"], items=y["n"]))
                 if None not in (x["value"], y["value"]):
                     ax.scatter(x["value"], y["value"] * 100, color=COLORS[method], s=60)
-    finish(fig, 2, source, "Stability and discrimination", COLORS)
+    finish(fig, 2, source, "Stability and discrimination", active + ["constant"])
 
     source = []
     fig, axes = plt.subplots(2, 3, figsize=(13, 8))
@@ -353,6 +441,8 @@ def figures(out, metrics, observations):
             ax = axes[i, j]
             limits = [-1, 1]
             for method in ("V", "E"):
+                if method not in observations[model]:
+                    continue
                 scores = observations[model][method]["ratios"]
                 keys = sorted(k for k in token.keys() & scores.keys() if token[k][0] == family)
                 x, y = [token[k][1] for k in keys], [scores[k][1] for k in keys]
@@ -364,32 +454,72 @@ def figures(out, metrics, observations):
             ax.plot([low, high], [low, high], "--", color=COLORS["T"], lw=1.2)
             ax.set(xlabel="T log ratio", ylabel="Verbalized log ratio", xlim=(low-1, high+1), ylim=(low-1, high+1))
             ax.set_title(title + " · " + ("Contradiction" if family == "contra" else family.title()), loc="left")
-    finish(fig, 3, source, "Original goal versus alternative", ("V", "E"))
+    finish(fig, 3, source, "Original goal versus alternative", [m for m in active if m != "T"])
 
 
-def scored_summary(run, payload):
+def scored_summary(run, payload, *, brief=None):
     models = payload["models"]
     base, inst = models[v.BASE], models[v.INST]
     vt = base["paired"]["V-T"]
     neg = vt["neg/success"]
-    main = ("The paired interval supports improved negation" if base["screen"]["evidence_of_gain"]
-            else "The paired interval does not establish improved negation")
+    main = ("Asking Qwen3-8B-Base for a probability improved negation respect"
+            if base["screen"]["evidence_of_gain"]
+            else "The paired interval does not establish improved negation on Qwen3-8B-Base")
     inspection = [k for k, row in payload["history"].items() if row["inspect"]]
     if inspection:
         main = "Historical discrepancies require review before interpreting negation"
-    lines = ["# Part V · Token likelihood and verbalized probability", "",
-             f"{main} on Base, with V minus T at {estimate(neg, True)}.",
-             f"The evidence-retention screen on Base is **{base['screen']['status']}**.",
-             f"Base V changes top-1 by {estimate(vt['post/orig/top1'], True)} and mean log q(G) by "
-             f"{estimate(vt['post/orig/log_q'], True)} nats.",
-             f"Instruct V changes negation by {estimate(inst['paired']['V-T']['neg/success'], True)}, "
-             f"while asking for exact wording changes it relative to T by "
-             f"{estimate(inst['paired']['E-T']['neg/success'], True)}.", "",
-             "T scores the reply and its ending. V asks how likely the message is. E asks for the probability "
-             "of the exact words. Single-method estimates use all complete observations. Effects use common "
-             "complete keys. Brackets show 95% item-bootstrap intervals and parentheses show usable/eligible "
-             "counts. Rate changes use percentage points. Drift counts are pairs. Only Base V minus T on "
-             "pooled negation is primary.", ""]
+    blocked = [CHECKPOINTS[m] for m in CHECKPOINTS if "E" in models[m]["blocked"]]
+    exact = ("the exact-wording prompt failed the format check on " + " and ".join(blocked) if blocked
+             else f"asking for exact wording changes it by {estimate(inst['paired']['E-T']['neg/success'], True)}")
+    lines = ["# Part V · Can Qwen judge a message more robustly than it predicts its words?", "",
+             f"{main} from {rate(neg['right'])} to {rate(neg['left'])} on {neg['n']} paired edits "
+             f"(**{estimate(neg, True, counts=False)}**).",
+             f"It respected {rate(vt['aff/success']['left'])} of paired affirmations and changed the "
+             f"contradiction win rate by {estimate(vt['contra/win'], True, counts=False)}.",
+             f"With equal prior probabilities, the change in top-1 credit was {estimate(vt['post/orig/top1'], True, counts=False)} "
+             f"and the change in mean log posterior of the recorded goal was "
+             f"{estimate(vt['post/orig/log_q'], True, counts=False)} nats.",
+             f"On Instruct the negation change was {estimate(inst['paired']['V-T']['neg/success'], True, counts=False)}, "
+             f"and {exact}.", ""]
+    if all(m["screen"]["evidence_of_gain"] and m["screen"]["primary_floor_status"] == "does not meet margins"
+           for m in models.values()):
+        lines += ["**Recommendation.** Use the verbalized score to test how a model handles rejection. "
+                  "Keep token likelihood as a separate baseline for Bayesian updates. Neither checkpoint "
+                  "meets all the practical margins at the primary floor.", ""]
+    lines += [(f"[Four-page brief]({brief}) · " if brief else "") +
+              "[Worked examples](examples.md) · [Scorecard](scorecard.csv) · [Coverage](coverage.csv) · "
+              "[All estimates](metrics_v.json) · [Run manifest](manifest_v.json) · "
+              "[Decisions and timing](../week_jan04_partV_decisions.md)", "",
+             "## What the scores measure", "",
+             "On 235 MultiWOZ restaurant first turns, **T** sums the log probabilities of the reply tokens "
+             "and ending. **V** asks how likely the message is. **E** asks for the probability of those exact "
+             "words. V and E use the log of the reported number, with a floor of 1e-12. "
+             "The goal contrast D subtracts the alternative’s score from the recorded goal’s score. "
+             "A negation counts as respected if it reduces the mentioned value’s advantage over the mean "
+             "of its alternatives. A tie counts as a failure.", "",
+             "Only Base V minus T on pooled negation is primary. Single-method estimates use all complete "
+             "observations. Effects use the same complete keys on both sides. Brackets show 95% percentile "
+             "intervals from 2,000 paired bootstrap draws of whole items (seed 20270104). Parentheses show "
+             "usable/eligible counts. Rate effects are percentage points (pp). Drift is the median absolute "
+             "change in D across pairs. The corpus gap averages absolute errors equally over three slots, "
+             "each named or omitted. Lower drift and smaller gaps are better. Top-1 divides credit equally "
+             "across tied winners.", ""]
+    lines += ["## Pilot checks", "",
+              "| Checkpoint | T finite | V strict | E strict | Blocked full methods |",
+              "|---|---:|---:|---:|---|"]
+    for model, title in CHECKPOINTS.items():
+        result = models[model]
+        entries = [f"{s['valid']}/{s['attempted']} ({100*s['fraction']:.2f}%)"
+                   for s in (result["pilot"][m] for m in METHODS)]
+        lines.append("| " + " | ".join([title, *entries, ", ".join(result["blocked"]) or "None"]) + " |")
+    lines += ["", "Each numerical method needed at least 98% strict parses. A dash marks an unavailable "
+              "estimate. Only matching, approved pilot batches carry over to the full results, once.", ""]
+    for m, title in CHECKPOINTS.items():
+        stats = models[m]["pilot"]
+        for method in models[m]["blocked"]:
+            counts = ", ".join(f"{count} {reason}" for reason, count in stats[method]["errors"].items())
+            lines.append(f"- {title} {method} failed the pilot ({counts or 'repeat or runtime check'}).")
+    lines += [""]
     for model, title in CHECKPOINTS.items():
         result = models[model]
         lines += [f"## {title}", "",
@@ -402,55 +532,99 @@ def scored_summary(run, payload):
             cols = []
             for category, methods in (("available", METHODS), ("paired", ("V-T", "E-T", "V-E"))):
                 for method in methods:
-                    cols.append("<br>".join(estimate(result[category][method][k], category == "paired") for k in names))
+                    cols.append("<br>".join(estimate(result[category][method][k], category == "paired") for k in names)
+                                if method in result[category] else "—")
             lines.append("| " + " | ".join([name] + cols) + " |")
         screen = result["screen"]
         co = result["coherence"]
-        e = co["E"]
-        failing = [k for k, passed in screen["checks"].items() if not passed]
+        e = co.get("E")
+        exact_sum = ("E did not pass the pilot. The exact-string mass and its scale relative to T are unknown."
+                     if e is None else
+                     f"Raw E sums to {fmt(e['mass'], 7)} for {e['usable']}/{e['distinct']} distinct messages. "
+                     + ("This exceeds one beyond tolerance." if e["violation"] else "This is inconclusive.") +
+                     f" The median E minus T log10 offset is {fmt(result['scale']['median_log10_E_minus_T'])} "
+                     f"with {result['scale']['zeros']} zeros.")
+        labels = dict(zip(analysis.MAIN, [name[0].lower() + name[1:] for name in LABELS]))
+        failing = [labels[k] for k, passed in screen["checks"].items() if not passed]
         lines += ["", f"**Practical screen** — {screen['status']}. Minimum paired coverage "
-                  f"{100*screen['minimum_coverage']:.1f}%. Failed or unavailable criteria include "
-                  f"{', '.join(failing) or 'none'}. Intervals cross a margin for "
-                  f"{', '.join(screen['uncertain_tradeoffs']) or 'no outcomes'}. "
-                  f"Floor sensitive = {screen['floor_sensitive']}. Missing-answer sensitivity affects "
-                  f"{', '.join(screen['missing_sensitive']) or 'no bounded outcomes'}.", "",
-                  f"**Coherence** — Raw E sums to {fmt(e['mass'], 7)} on {e['usable']}/{e['distinct']} distinct "
-                  f"broad-goal strings. " + ("This exceeds one beyond tolerance." if e["violation"] else
-                  "This check is inconclusive.") + f" T log mass is {fmt(co['T']['log_mass'])}. "
-                  f"V sums to {fmt(co['V']['mass'])} descriptively. The median E minus T log10 offset "
-                  f"is {fmt(result['scale']['median_log10_E_minus_T'])} with {result['scale']['zeros']} zeros.", "",
+                  f"{100*screen['minimum_coverage']:.1f}%. "
+                  + ("The primary floor misses the margins for " + ", ".join(failing) + ". "
+                     if failing else "The primary floor meets all margins. ")
+                  + ("Intervals cross a margin for " + ", ".join(labels[k] for k in screen["uncertain_tradeoffs"])
+                     + ". " if screen["uncertain_tradeoffs"] else "")
+                  + ("The conclusion changes across numerical floors. " if screen["floor_sensitive"]
+                     else "The conclusion at the primary floor holds at both alternative floors. ")
+                  + (f"Requiring strictly positive answers leaves only "
+                     f"{result['sensitivity']['positive']['paired']['V-T']['neg/success']['n']} complete "
+                     "negation edits, below the 95% coverage requirement. "
+                     if result["sensitivity"]["positive"]["paired"]["V-T"]["neg/success"]["coverage"] < .95
+                     else "Excluding zeros changes the decision. " if screen["zero_exclusion_sensitive"] else "")
+                  + ("The missing-outcome bounds cross a margin for " +
+                     ", ".join(labels[k] for k in screen["missing_sensitive"]) + "." if screen["missing_sensitive"] else ""), "",
+                  f"**Coherence** — {exact_sum} T log mass is {fmt(co['T']['log_mass'])} across "
+                  f"{co['T']['usable']} distinct broad-goal turns. V sums to {fmt(co['V']['mass'])} "
+                  f"on {co['V']['usable']} turns. This V sum is descriptive because meanings can overlap.", "",
                   f"All-zero vectors fail raw normalization. The floor analysis retains {result['zero_vectors']['V']} "
-                  f"for V and {result['zero_vectors']['E']} for E. See metrics_v.json for the positive-only, "
+                  "for V. See metrics_v.json for the positive-only, "
                   "zero-excluded, alternative-floor and mismatch-excluded estimates.", "",
                   "| Ten-card scorer | Mass H1 | Mass H2 | Mean absolute log-ratio error | Mean absolute posterior error |",
                   "|---|---:|---:|---:|---:|"]
         for method in METHODS:
             test = result["diagnostics"][method + "_cards"]
-            lines.append(f"| {method} | {fmt(test['raw_mass']['H1'], 8)} | {fmt(test['raw_mass']['H2'], 8)} | "
+            label = method + (" (pilot only)" if method in result["blocked"] else "")
+            lines.append(f"| {label} | {fmt(test['raw_mass']['H1'], 8)} | {fmt(test['raw_mass']['H2'], 8)} | "
                          f"{fmt(test['log_ratio_mae'])} | {fmt(test['posterior_mae'])} |")
-        lines += [""]
+        lines += [""] + paired_details(result)
     lines += ["## Base predictions", ""]
     for (key, held), claim in zip(payload["predictions"].items(),
             ("Negation improves most on food or area", "Affirmation remains at least 98%",
              "Both edit drifts decrease", "Named-slot size kept falls", "Exact broad-goal mass exceeds one")):
         lines.append(f"- {key} · {claim} — " + {True: "holds", False: "does not hold", None: "unresolved"}[held])
     lines += ["", "## Controls on 24 items", "",
-              "| Comparison | Paired scores | Median absolute log change | Median absolute p change | Original top sets agree | Negation decisions changed |",
-              "|---|---:|---:|---:|---:|---:|"]
+              "The reverse control reverses the order of the four numerical examples. The plain controls put "
+              "Instruct in the Base wrapper. These are descriptive checks on the same fixed subset.", "",
+              "| Comparison | Paired scores | Changed p | Median absolute log change | Median absolute p change | Original top sets agree | Negation decisions changed |",
+              "|---|---:|---:|---:|---:|---:|---:|"]
     for name, control in payload["controls"].items():
         decision = control["decisions"]["neg"]
         table = decision["failure_success"]
-        lines.append(f"| {name} | {control['n']} | {fmt(control['median_abs_log_change'])} | "
-                     f"{fmt(control['median_abs_p_change'])} | {fmt(control['ranking']['orig']['same_top']['value'])} | "
+        changes = control["p_changed"] if control["p_changed"] is not None else "—"
+        lines.append(f"| {name} | {control['n']}/{control['attempted']} | {changes} | {fmt(control['median_abs_log_change'])} | "
+                     f"{fmt(control['median_abs_p_change'])} | {rate(control['ranking']['orig']['same_top'])} | "
                      f"{table[0][1]+table[1][0]}/{decision['n']} |")
+    wrapper = payload["controls"]["Instruct V_plain vs Instruct V"]["decisions"]["neg"]
+    (neither, native), (plain, both) = wrapper["failure_success"]
+    if wrapper["n"]:
+        lines += ["", f"On the same {wrapper['n']} negations, Instruct V succeeded on {native + both} with its "
+                  f"native chat format and {plain + both} with the plain Base format. This small control "
+                  "combines the wrapper and demonstration context. The cross-checkpoint comparison "
+                  "cannot isolate the effect of the model weights."]
+    prior = base["constant"]
     lines += ["", "## Interpretation and discussion with Xuan", "",
-              "1. Check whether negation moves X below the alternatives or only reduces a positive preference. "
-              "Compare the slot-level reversal rates with [Figure 1](fig1_negation.png).",
-              "2. Check [Figure 2](fig2_robustness.png) for lost discrimination. A constant score has zero drift "
-              "and no strict contradiction wins. [Figure 3](fig3_log_ratios.png) separates named and omitted evidence.",
-              "3. Compare [Figure 4](fig4_posterior.png) for turns with and without omitted constraints. "
-              "The candidate goals overlap and G can include unspoken constraints. Posterior performance applies "
-              "only to this candidate task.", "",
+              f"1. **How much does a rejection say?** On Base, V lowers the rejected value’s relative score on "
+              f"{rate(neg['left'])} of paired edits and ranks it strictly last on "
+              f"{rate(vt['neg/last']['left'])}. Rejecting Thai still leaves several cuisines possible. "
+              "Keep the relative change and final rank separate when interpreting the effect.",
+              "2. **Does lower drift preserve evidence?** A constant score of 0.5 gives zero drift and zero "
+              "strict contradiction wins. On Base, V wins "
+              f"{rate(vt['contra/win']['left'])} of contradiction pairs. The named-slot evidence ratio is "
+              f"{fmt(vt['size/named/kept']['left']['value'], 2)} for V and "
+              f"{fmt(vt['size/named/kept']['right']['value'], 2)} for T, against a target of 1. "
+              "Measure stability, discrimination and scale separately.",
+              "3. **What should a posterior reward?** Under equal priors, constant scores give "
+              f"{rate(prior['post/orig/top1'])} top-1 credit and a mean log posterior of "
+              f"{fmt(prior['post/orig/log_q']['value'])}. Ties can change which candidate appears first "
+              "without changing all winners. Compare the top-1 split for the 106 turns naming every constraint "
+              "and the 129 that omit at least one. The candidates overlap in meaning, and the recorded goal "
+              "can include unspoken constraints.", "",
+              "![Negation and affirmation rates by slot for Base and Instruct](fig1_negation.png)", "",
+              "Figure 1 uses each method’s available cases. The paired tables above restrict both methods "
+              "to common complete groups. Error bars show 95% item-bootstrap intervals.", "",
+              "[Figure 2 · Stability and discrimination](fig2_robustness.png) · "
+              "[Figure 3 · Agreement of log ratios](fig3_log_ratios.png) · "
+              "[Figure 4 · Posterior by slot coverage](fig4_posterior.png). "
+              "PDF and CSV files for each figure use the same filename stem.", "",
+              "## Scope and practical margins", "",
               "The corpus terms proxy evidence for naming a slot. They cannot validate an individual string. "
               "Ratio agreement with T measures consistency. The arithmetic fixture tests known ratios on a small "
               "script. Neither validates a normalized human message model. The checkpoint comparison includes "
@@ -459,12 +633,15 @@ def scored_summary(run, payload):
               "losses of at most 2 points for affirmation, contradiction and top-1, 0.10 nat for log q(G) and "
               "0.25 nat for the corpus gap. Secondary comparisons are exploratory.", "",
               "## Deviations and checks", "",
-              "Historical checks requiring inspection of the revision, ending, batches and item keys — "
-              + (", ".join(inspection) if inspection else "none") + ". "
+              (f"Historical checks requiring inspection of revision, ending, batches and keys — {', '.join(inspection)}. "
+               if inspection else f"All {len(payload['history'])} Base T checks were within the A5 tolerances. ") +
+              f"The approved full runs and controls recorded {payload['totals']['attempted']:,} rows, "
+              f"including {payload['totals']['invalid']:,} explicit failures. "
+              f"The pilot gate excluded {payload['totals']['blocked']:,} planned rows from full scoring. "
               "The manifest supplies runtime details, per-cell parse failures and timing. Coverage and "
               "exclusions are listed in coverage.csv. The primary floor is 1e-12. "
               "See [the decision record](../week_jan04_partV_decisions.md).", "", commands(run)]
-    return "\n".join(lines) + "\n"
+    return "\n".join(line.rstrip() for line in lines) + "\n"
 
 
 def run_report(root: Path, run: str, *, prepared=False):
@@ -477,8 +654,8 @@ def run_report(root: Path, run: str, *, prepared=False):
         out.mkdir(parents=True, exist_ok=True)
         return prepared_only(root, run, manifest, data, groups, out, refs)
     pilot = v.check_stage(root, run, "pilot")
-    if not pilot["passed"]:
-        raise ValueError("STOP 2 pending or failed. Use --prepared-only for the CPU checks.")
+    if pilot["errors"] or not all(row["passed"]["T"] and row["passed"]["V"] for row in pilot["models"].values()):
+        raise ValueError("STOP 2 missing or failed for T or V. Use --prepared-only for the CPU checks.")
     full = v.check_stage(root, run, "full")
     if not full["passed"]:
         raise ValueError(f"Full cells missing or invalid. Check {folder.name}/check_full.json")
@@ -486,12 +663,20 @@ def run_report(root: Path, run: str, *, prepared=False):
     coverage, scorecard = [], []
     for model in CHECKPOINTS:
         stage = folder / model / "full"
-        cells = all_cells[model] = {m: read_jsonl(stage / f"{m}.jsonl") for m in METHODS}
+        checked = full["models"][model]
+        cells = all_cells[model] = {m: read_jsonl(stage / f"{m}.jsonl") for m in METHODS if m in checked["cells"]}
         tests = smoke[model] = read_json(folder / model / "pilot/smoke.json")
         result, obs = analysis.analyze(data, cells, cfg, refs)
         result["diagnostics"] = {k: t["results"] for k, t in tests.items()}
         results[model], observations[model] = result, obs
-        result["invalid_by_error"] = {m: full["models"][model]["cells"][m]["errors"] for m in METHODS}
+        result["invalid_by_error"] = {m: checked["cells"][m]["errors"] for m in cells}
+        result["blocked"] = checked["blocked"]
+        result["pilot"] = {m: {key: c[key] for key in ("attempted", "valid", "errors", "fraction",
+                                                     "all_zero_groups", "constant_groups")}
+                           for m, c in pilot["models"][model]["cells"].items()}
+        for method in checked["blocked"]:
+            coverage.append({"model": model, "method": method, "unit": "score", "task": "blocked at pilot",
+                             "attempted": 0, "parsed": 0, "eligible": sum(manifest["counts"]["rows"].values())})
         for subset, metrics in (("all", result), ("matched", result["without_mismatch"]), *result["sensitivity"].items()):
             for category in ("available", "paired"):
                 for method, stats in metrics[category].items():
@@ -504,19 +689,26 @@ def run_report(root: Path, run: str, *, prepared=False):
                 name = f"{CHECKPOINTS[model]} {control} vs {CHECKPOINTS[other]} {control[0]}"
                 controls[name] = analysis.control(data, extra, all_cells[other][control[0]], manifest["pilot"], cfg)
     base = results[v.BASE]
-    payload = {"run": run, "status": "scored", "models": results, "controls": controls, "oracle": v.check_oracle(),
+    status = "scored" if full["all_planned_cells"] else "partial"
+    completed = [c for result in full["models"].values() for c in result["cells"].values()]
+    totals = {"attempted": sum(c["attempted"] for c in completed),
+              "invalid": sum(c["attempted"] - c["valid"] for c in completed),
+              "blocked": sum(r["eligible"] for r in coverage if r["task"] == "blocked at pilot")}
+    payload = {"run": run, "status": status, "models": results, "controls": controls, "oracle": v.check_oracle(),
+               "totals": totals,
                "history": analysis.historic_metrics(base["available"]["T"], manifest["history"]["A5"]),
-               "predictions": analysis.predictions(base["paired"]["V-T"], base["coherence"]["E"]),
+               "predictions": analysis.predictions(base["paired"]["V-T"], base["coherence"].get("E")),
                "config": cfg, "frozen": v.FROZEN, "units": "rates as fractions, rate effects in pp, logs in nats",
                "ordering": "Paired stats and table rows refer to the first method. Columns refer to the second."}
     out.mkdir(parents=True, exist_ok=True)
     figures(out, results, observations)
-    write_json(out / "manifest_v.json", manifest | {"run": run, "status": "scored", "frozen": v.FROZEN,
+    write_json(out / "manifest_v.json", manifest | {"run": run, "status": status, "frozen": v.FROZEN,
                                                   "pilot_checks": pilot, "full_checks": full})
     write_csv(out / "scorecard.csv", scorecard)
     write_csv(out / "coverage.csv", coverage)
     (out / "metrics_v.json").write_text(json.dumps(payload, allow_nan=False, sort_keys=True,
                                                    separators=(",", ":")) + "\n", encoding="utf-8")
-    (out / "summary.md").write_text(scored_summary(run, payload), encoding="utf-8")
+    brief = "part_v.pdf" if run == "partV-01" and (out / "part_v.pdf").is_file() else None
+    (out / "summary.md").write_text(scored_summary(run, payload, brief=brief), encoding="utf-8")
     (out / "examples.md").write_text(scored_examples(data, all_cells, smoke, observations), encoding="utf-8")
     return {"output": v.REPORT.as_posix(), "predictions": payload["predictions"], "primary": base["paired"]["V-T"]["neg/success"]}

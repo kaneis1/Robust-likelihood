@@ -563,9 +563,11 @@ def inspect_cell(folder, model, method, groups, manifest, signature):
                    "positive_floored": sum(r["floored"] and r.get("p", 0) > 0 for r in rows)}
 
 
-def budget(manifest, model, cells, load):
+def budget(manifest, model, cells, load, passed=None):
     remaining = {}
     for method in manifest["config"]["methods"] + manifest["config"]["models"][model]["controls"]:
+        if passed is not None and not passed[method[0]]:
+            continue
         pilot = cells[method[0]]
         for kind, count in manifest["batches"].items():
             n = manifest["pilot_batches"][kind]
@@ -583,8 +585,18 @@ def checked_model(folder, manifest, groups, model, stage):
     methods = manifest["config"]["methods"]
     controls = manifest["config"]["models"][model]["controls"] if stage == "full" else []
     pilot = selected(groups, manifest, True)
+    # The scorer skips exactly the methods rejected by that checkpoint's verified pilot.
+    # An absent method in a successful pilot remains an error, including any of its controls.
+    blocked = []
+    if stage == "full":
+        permitted = pilot_permissions(folder.parent.parent, manifest, groups, model)
+        blocked = [m for m in methods + controls if not permitted[m[0]]]
     cells = {}
     for m in methods + controls:
+        if m in blocked:
+            if any(path.exists() for path in cell_paths(folder, m)):
+                raise ValueError(f"Unexpected full scores for blocked method {model} {m}")
+            continue
         subset = stage == "pilot" or m in controls
         cells[m] = inspect_cell(folder, model, m, pilot if subset else groups, manifest, info["signature"])
         frozen = manifest["plain_prompts_sha256"]
@@ -607,10 +619,12 @@ def checked_model(folder, manifest, groups, model, stage):
             checks[method] = (passed and cells[method]["fraction"] >= threshold and cells[method]["repeat"] is not None
                               and cells[method]["repeat"]["changed"] == 0 and info["free_bytes"] > 0)
         result.update(passed=checks, projection=budget(manifest, model, cells, info["load_seconds"]),
+                      eligible_budget=budget(manifest, model, cells, info["load_seconds"], checks),
                       diagnostics={k: t["repeat"] for k, t in tests.items()})
     else:
         if info["signature"] != read_json(folder.parent / "pilot/runtime.json")["signature"]:
             raise ValueError("Full and pilot scoring environments differ")
+        result["blocked"] = blocked
         result["passed"] = {m: not cells[m]["errors"] if m.startswith("T") else True for m in cells}
     return result
 
@@ -627,12 +641,16 @@ def check_stage(root, run, stage):
                                        else str(exc))
     if stage == "full" and not result["errors"]:
         for method in ("T", "V"):
+            if method not in result["models"][BASE]["cells"] or method + "_plain" not in result["models"][INST]["cells"]:
+                continue
             def prompt_hashes(name, m):
                 return [r["prompt_sha256"] for r in read_jsonl(folder / name / stage / f"{m}.jsonl")
                         if r["item_id"] in manifest["pilot"]]
             if prompt_hashes(BASE, method) != prompt_hashes(INST, method + "_plain"):
                 result["errors"][method] = "Plain control prompts differ from Base"
     result["passed"] = not result["errors"] and all(all(m["passed"].values()) for m in result["models"].values())
+    if stage == "full":
+        result["all_planned_cells"] = result["passed"] and not any(m["blocked"] for m in result["models"].values())
     atomic(folder / f"check_{stage}.json", result)
     return result
 

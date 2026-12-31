@@ -96,3 +96,19 @@ def test_raw_sum_and_prefix_free():
     t[2]["reply_ids"] = [1, 99, 2, 99]
     with pytest.raises(ValueError, match="prefix-free"):
         a.coherence(t)
+
+
+def test_zero_loss_decomposition_and_complete_bounds():
+    rows = [{"variant": "orig", "hyp_key": "G|impl", "item_id": k, "p": p}
+            for k, p in zip("abc", (0, .1, None))]
+
+    def posts(a, b):
+        return {"events": {"post/orig": {("a",): {"log_q": a}, ("b",): {"log_q": b}}}}
+
+    split = a.zero_diagnostics(rows, posts(-20, -1), posts(-2, -3))
+    assert split["gold_zero"]["paired"] == 2
+    assert split["gold_zero"]["contribution_to_change"] == -9
+    assert split["gold_positive"]["contribution_to_change"] == 1
+    assert sum(x["contribution_to_change"] for x in split.values()) == -8
+    tied = {i: {"top": 1/3} for i in range(106)}
+    assert a.rate_bounds(tied, tied, set(tied), "top") == [0, 0]
